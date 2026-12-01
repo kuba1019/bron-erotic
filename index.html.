@@ -1,0 +1,154 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090711">
+<title>BRON EROTIC</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090711;color:white;
+ font-family:Arial,sans-serif;min-height:100vh;
+ display:flex;justify-content:center;
+}
+.app{
+ width:100%;max-width:480px;min-height:100vh;
+ padding:25px 20px;
+ background:radial-gradient(ellipse at top,#29104a,#090711 65%);
+}
+.logo{text-align:center;padding:35px 0 25px}
+.logo h1{
+ font-size:34px;letter-spacing:3px;margin:0;
+ color:#d5a4ff;text-shadow:0 0 22px #a34bff;
+}
+.logo p{color:#aaa;font-size:12px;letter-spacing:3px}
+.card{
+ background:#171323;border:1px solid #55327a;
+ border-radius:17px;padding:20px;margin-bottom:16px;
+}
+h2{font-size:21px;margin-top:0}
+p{color:#bcb5c9;line-height:1.5}
+input{
+ width:100%;padding:15px;margin:8px 0;
+ border:1px solid #514064;border-radius:10px;
+ background:#0d0a15;color:white;font-size:15px;
+}
+button{
+ width:100%;padding:15px;border:0;border-radius:11px;
+ background:linear-gradient(100deg,#8536d4,#bd54f4);
+ color:white;font-size:15px;font-weight:bold;
+ margin-top:10px;cursor:pointer;
+}
+button.secondary{
+ background:#282035;border:1px solid #67438a;
+}
+.small{text-align:center;font-size:12px;color:#958ba2}
+.hidden{display:none!important}
+.option{
+ background:#21182f;border:1px solid #583b76;
+ padding:17px;border-radius:12px;margin:12px 0;
+ cursor:pointer;
+}
+.option b{color:#e0baff}
+.option:active{background:#38234e}
+footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="logo">
+<h1>BRON EROTIC</h1>
+<p>ANONYMOUS SOCIAL EXPERIENCE</p>
+</div>
+
+<section id="home">
+<div class="card">
+<h2>Witaj w BRON EROTIC</h2>
+<p>Anonimowe rozmowy, poznawanie ludzi i wirtualne postacie AI. Platforma przeznaczona wyłącznie dla dorosłych.</p>
+<button onclick="show('guest')">WEJDŹ ANONIMOWO</button>
+<button class="secondary" onclick="show('login')">ZALOGUJ SIĘ</button>
+<button class="secondary" onclick="show('register')">UTWÓRZ KONTO</button>
+</div>
+<p class="small">18+ · Prywatność · Anonimowość</p>
+</section>
+
+<section id="guest" class="hidden">
+<div class="card">
+<h2>Wejście jako gość</h2>
+<p>Wybierz swój pseudonim.</p>
+<input id="guestNick" maxlength="20" placeholder="Twój nick">
+<button onclick="enterGuest()">WEJDŹ DO APLIKACJI</button>
+<button class="secondary" onclick="show('home')">WRÓĆ</button>
+</div>
+</section>
+
+<section id="login" class="hidden">
+<div class="card">
+<h2>Logowanie</h2>
+<input id="loginEmail" type="email" placeholder="E-mail">
+<input id="loginPassword" type="password" placeholder="Hasło">
+<button onclick="alert('Logowanie zostanie podłączone do serwera.')">ZALOGUJ</button>
+<button class="secondary" onclick="show('home')">WRÓĆ</button>
+</div>
+</section>
+
+<section id="register" class="hidden">
+<div class="card">
+<h2>Nowe konto</h2>
+<input id="regNick" maxlength="20" placeholder="Nick">
+<input id="regEmail" type="email" placeholder="E-mail">
+<input id="regPassword" type="password" placeholder="Hasło">
+<button onclick="alert('Rejestracja zostanie podłączona do bezpiecznego serwera.')">UTWÓRZ KONTO</button>
+<button class="secondary" onclick="show('home')">WRÓĆ</button>
+</div>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2 id="welcome">Witaj!</h2>
+<p>Wybierz, gdzie chcesz rozpocząć rozmowę.</p>
+<div class="option" onclick="alert('Pokoje rozmów – kolejny etap budowy.')">
+<b>◈ POKOJE TEMATYCZNE</b>
+<p>Rozmawiaj z wieloma użytkownikami.</p>
+</div>
+<div class="option" onclick="alert('Losowy czat – kolejny etap budowy.')">
+<b>⇄ LOSOWY CZAT</b>
+<p>Znajdź przypadkowego rozmówcę.</p>
+</div>
+<div class="option" onclick="alert('Prywatne wiadomości – kolejny etap budowy.')">
+<b>✉ WIADOMOŚCI PRYWATNE</b>
+<p>Rozmowy jeden na jeden.</p>
+</div>
+<div class="option" onclick="alert('Postacie AI – kolejny etap budowy.')">
+<b>✧ POSTACIE AI</b>
+<p>Rozmawiaj z wirtualnymi postaciami.</p>
+</div>
+<button class="secondary" onclick="logout()">WYLOGUJ</button>
+</div>
+</section>
+
+<footer>BRON EROTIC © 2026 · Wersja 0.1</footer>
+</div>
+
+<script>
+function show(id){
+ document.querySelectorAll('section').forEach(s=>s.classList.add('hidden'));
+ document.getElementById(id).classList.remove('hidden');
+}
+function enterGuest(){
+ const nick=document.getElementById('guestNick').value.trim();
+ if(!nick){alert('Wpisz swój nick.');return;}
+ localStorage.setItem('bronGuestNick',nick);
+ document.getElementById('welcome').textContent='Witaj, '+nick+'!';
+ show('dashboard');
+}
+function logout(){
+ localStorage.removeItem('bronGuestNick');
+ show('home');
+}
+</script>
+</body>
+</html>
