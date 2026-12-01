@@ -25,11 +25,14 @@ button:disabled{opacity:.5}
 .option{background:#21182f;border:1px solid #583b76;padding:15px;border-radius:12px;margin:10px 0;cursor:pointer}
 .option b{color:#e0baff}
 #status{color:#d5a4ff;text-align:center;font-size:13px;min-height:22px;overflow-wrap:anywhere}
-#messages{height:300px;overflow:auto;background:#0d0a15;padding:10px;border-radius:10px}
+#messages,#randomMessages{height:300px;overflow:auto;background:#0d0a15;padding:10px;border-radius:10px}
 .msg{background:#21182f;border-radius:9px;padding:10px;margin:7px 0;overflow-wrap:anywhere}
 .age{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5;color:#ddd;margin:12px 0}
 .age input{margin-top:3px}
 footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
+.waiting{text-align:center;padding:25px 10px;color:#d5a4ff}
+.dot{display:inline-block;width:8px;height:8px;background:#bd54f4;border-radius:50%;margin:0 4px;animation:pulse 1s infinite alternate}
+@keyframes pulse{from{opacity:.3}to{opacity:1}}
 </style>
 </head>
 <body>
@@ -99,7 +102,14 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <section id="dashboard" class="hidden">
 <div class="card">
 <h2 id="welcome">Witaj!</h2>
-<p>Wybierz pokój rozmów.</p>
+<p>Wybierz sposób rozmowy.</p>
+
+<div class="option" onclick="showScreen('random')">
+<b>LOSOWY CZAT 1 NA 1</b>
+<p>Znajdź przypadkową osobę do prywatnej rozmowy.</p>
+</div>
+
+<h2>Pokoje rozmów</h2>
 <div id="rooms">Ładowanie pokoi...</div>
 <button class="secondary" onclick="logout()">WYLOGUJ</button>
 </div>
@@ -115,6 +125,31 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 </div>
 </section>
 
+<section id="random" class="hidden">
+<div class="card">
+<h2>Losowy czat 1 na 1</h2>
+<p>Połączymy Cię z jedną osobą, która również szuka rozmówcy.</p>
+<div id="randomWaiting" class="waiting hidden">
+<div><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+<p id="waitingText">Szukam rozmówcy...</p>
+</div>
+<button id="randomStartButton" onclick="startRandomChat()">SZUKAJ ROZMÓWCY</button>
+<button id="randomCancelButton" class="secondary hidden" onclick="cancelRandomSearch()">ANULUJ SZUKANIE</button>
+<button class="secondary" onclick="backFromRandom()">WRÓĆ</button>
+</div>
+</section>
+
+<section id="randomChat" class="hidden">
+<div class="card">
+<h2>Rozmowa prywatna</h2>
+<p>Rozmawiasz z: <b id="randomPartner">Użytkownik</b></p>
+<div id="randomMessages"></div>
+<input id="randomMessageInput" maxlength="2000" placeholder="Napisz wiadomość...">
+<button id="randomSendButton" onclick="sendRandomMessage()">WYŚLIJ</button>
+<button class="secondary" onclick="endRandomChat()">ZAKOŃCZ ROZMOWĘ</button>
+</div>
+</section>
+
 <footer>BRON EROTIC © 2026</footer>
 </div>
 
@@ -127,8 +162,18 @@ let user=null;
 let room=null;
 let channel=null;
 let nick="";
+
 let messageIds=new Set();
 let realtimeReady=false;
+
+let searchTimer=null;
+let matchTimer=null;
+let randomChannel=null;
+let currentMatchId=null;
+let randomMessageIds=new Set();
+let searchBusy=false;
+let randomPartnerId=null;
+let endingRandom=false;
 
 const $=id=>document.getElementById(id);
 
@@ -163,7 +208,7 @@ function goGuest(){
 
 function checkDatabase(){
  if(!db){
-  status("Nie udało się połączyć z biblioteką Supabase. Odśwież stronę.");
+  status("Nie udało się połączyć z Supabase. Odśwież stronę.");
   return false;
  }
  return true;
@@ -185,7 +230,6 @@ async function enterGuest(){
   const {data,error}=await db.auth.signInAnonymously({
    options:{data:{nickname:nick}}
   });
-
   if(error)throw error;
   await enterApp(data.user);
  }catch(e){
@@ -211,18 +255,13 @@ async function register(){
 
  try{
   const {data,error}=await db.auth.signUp({
-   email,
-   password,
+   email,password,
    options:{data:{nickname:nick}}
   });
-
   if(error)throw error;
 
-  if(data.session){
-   await enterApp(data.user);
-  }else{
-   status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
-  }
+  if(data.session)await enterApp(data.user);
+  else status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
  }catch(e){
   status("Błąd rejestracji: "+e.message);
  }
@@ -281,6 +320,8 @@ async function enterApp(u){
   status("Błąd profilu: "+e.message);
  }
 }
+
+/* POKOJE */
 
 async function loadRooms(){
  $("rooms").textContent="Ładowanie pokoi...";
@@ -344,7 +385,6 @@ async function openRoom(r){
    const {error}=await db
     .from("room_members")
     .insert({room_id:r.id,user_id:user.id});
-
    if(error)throw error;
   }
 
@@ -352,7 +392,6 @@ async function openRoom(r){
   $("messages").innerHTML="";
   showScreen("chat");
 
-  // Najpierw uruchamiamy nasłuchiwanie wiadomości.
   channel=db.channel("room-"+r.id+"-"+user.id)
    .on("postgres_changes",{
     event:"INSERT",
@@ -363,27 +402,17 @@ async function openRoom(r){
     if(!room||room.id!==r.id)return;
     addMessage(payload.new);
    })
-   .subscribe((state,error)=>{
+   .subscribe(state=>{
     if(state==="SUBSCRIBED"){
      realtimeReady=true;
-     status("Połączono z czatem na żywo.");
-     setTimeout(()=>{
-      if(realtimeReady)status("");
-     },2500);
+     status("");
     }
-
     if(state==="CHANNEL_ERROR"||state==="TIMED_OUT"){
      realtimeReady=false;
-     status("Problem z połączeniem na żywo. Spróbuj ponownie wejść do pokoju.");
-     if(error)console.error("Realtime:",error);
-    }
-
-    if(state==="CLOSED"){
-     realtimeReady=false;
+     status("Problem z połączeniem na żywo.");
     }
    });
 
-  // Dopiero po uruchomieniu nasłuchiwania pobieramy historię.
   await loadMessages();
 
  }catch(e){
@@ -395,7 +424,6 @@ async function loadMessages(){
  if(!room)return;
 
  $("messages").innerHTML="Ładowanie...";
-
  const currentRoomId=room.id;
 
  const {data,error}=await db
@@ -413,10 +441,7 @@ async function loadMessages(){
  if(!room||room.id!==currentRoomId)return;
 
  $("messages").innerHTML="";
-
- for(const m of data||[]){
-  await addMessage(m);
- }
+ for(const m of data||[])await addMessage(m);
 }
 
 async function addMessage(m){
@@ -424,7 +449,6 @@ async function addMessage(m){
  if(!room||!user)return;
 
  messageIds.add(m.id);
-
  const el=document.createElement("div");
  el.className="msg";
 
@@ -433,12 +457,8 @@ async function addMessage(m){
  if(m.user_id===user.id){
   author=nick;
  }else{
-  const {data}=await db
-   .from("profiles")
-   .select("nickname")
-   .eq("id",m.user_id)
-   .maybeSingle();
-
+  const {data}=await db.from("profiles")
+   .select("nickname").eq("id",m.user_id).maybeSingle();
   if(data?.nickname)author=data.nickname;
  }
 
@@ -457,34 +477,23 @@ async function sendMessage(){
  const content=$("messageInput").value.trim();
  if(!content||!room||!user)return;
 
- const button=$("sendButton");
- button.disabled=true;
+ $("sendButton").disabled=true;
  $("messageInput").value="";
 
- try{
-  const {error}=await db
-   .from("messages")
-   .insert({
-    room_id:room.id,
-    user_id:user.id,
-    content:content
-   });
+ const {error}=await db.from("messages").insert({
+  room_id:room.id,
+  user_id:user.id,
+  content
+ });
 
-  if(error)throw error;
-
-  // Wiadomość pojawi się przez Realtime.
-  // Jeśli połączenie nie działa, pobieramy ją ponownie z bazy.
-  if(!realtimeReady){
-   await loadMessages();
-  }
-
-  status("");
- }catch(e){
-  status("Błąd wysyłania: "+e.message);
+ if(error){
+  status("Błąd wysyłania: "+error.message);
   $("messageInput").value=content;
- }finally{
-  button.disabled=false;
+ }else{
+  status("");
  }
+
+ $("sendButton").disabled=false;
 }
 
 $("messageInput").addEventListener("keydown",e=>{
@@ -499,25 +508,358 @@ async function backRooms(){
   await db.removeChannel(channel);
   channel=null;
  }
-
  realtimeReady=false;
  messageIds.clear();
  room=null;
  showScreen("dashboard");
 }
 
+/* LOSOWY CZAT */
+
+function stopSearchTimer(){
+ if(searchTimer){
+  clearInterval(searchTimer);
+  searchTimer=null;
+ }
+}
+
+function stopMatchTimer(){
+ if(matchTimer){
+  clearInterval(matchTimer);
+  matchTimer=null;
+ }
+}
+
+async function startRandomChat(){
+ if(!user||!db)return;
+
+ if(currentMatchId){
+  status("Masz już aktywną rozmowę.");
+  return;
+ }
+
+ stopSearchTimer();
+ searchBusy=false;
+
+ $("randomStartButton").disabled=true;
+ $("randomWaiting").classList.remove("hidden");
+ $("randomCancelButton").classList.remove("hidden");
+ $("waitingText").textContent="Szukam rozmówcy...";
+ showScreen("random");
+
+ await checkRandomMatch();
+ if(!currentMatchId){
+  searchTimer=setInterval(checkRandomMatch,3000);
+ }
+}
+
+async function checkRandomMatch(){
+ if(searchBusy||currentMatchId||!user)return;
+ searchBusy=true;
+
+ try{
+  const {data,error}=await db.rpc("find_random_match");
+  if(error)throw error;
+
+  const result=Array.isArray(data)?data[0]:data;
+  if(!result)return;
+
+  if(result.result==="matched"&&result.match_id){
+   stopSearchTimer();
+   await openRandomMatch(result.match_id,result.partner_id);
+  }else{
+   $("waitingText").textContent="Szukam rozmówcy...";
+  }
+ }catch(e){
+  stopSearchTimer();
+  $("randomWaiting").classList.add("hidden");
+  $("randomStartButton").disabled=false;
+  $("randomCancelButton").classList.add("hidden");
+  status("Błąd wyszukiwania: "+e.message);
+ }finally{
+  searchBusy=false;
+ }
+}
+
+async function cancelRandomSearch(){
+ stopSearchTimer();
+
+ try{
+  await db.rpc("leave_random_queue");
+ }catch(e){
+  console.error(e);
+ }
+
+ $("randomWaiting").classList.add("hidden");
+ $("randomCancelButton").classList.add("hidden");
+ $("randomStartButton").disabled=false;
+ $("waitingText").textContent="Szukam rozmówcy...";
+ status("Wyszukiwanie anulowane.");
+}
+
+async function openRandomMatch(matchId,partnerId){
+ stopSearchTimer();
+
+ currentMatchId=matchId;
+ randomPartnerId=partnerId;
+ randomMessageIds.clear();
+
+ $("randomStartButton").classList.add("hidden");
+ $("randomCancelButton").classList.add("hidden");
+ $("randomWaiting").classList.add("hidden");
+ $("randomMessages").innerHTML="";
+
+ try{
+  const {data:profile,error}=await db
+   .from("profiles")
+   .select("nickname")
+   .eq("id",partnerId)
+   .maybeSingle();
+
+  if(error)throw error;
+
+  $("randomPartner").textContent=profile?.nickname||"Użytkownik";
+  showScreen("randomChat");
+
+  if(randomChannel){
+   await db.removeChannel(randomChannel);
+   randomChannel=null;
+  }
+
+  randomChannel=db.channel("random-"+matchId+"-"+user.id)
+   .on("postgres_changes",{
+    event:"INSERT",
+    schema:"public",
+    table:"random_messages",
+    filter:"match_id=eq."+matchId
+   },payload=>{
+    if(currentMatchId===matchId)addRandomMessage(payload.new);
+   })
+   .subscribe(state=>{
+    if(state==="SUBSCRIBED"){
+     status("");
+    }
+    if(state==="CHANNEL_ERROR"||state==="TIMED_OUT"){
+     status("Problem z połączeniem prywatnego czatu.");
+    }
+   });
+
+  await loadRandomMessages();
+  startMatchMonitor();
+
+ }catch(e){
+  status("Błąd otwierania rozmowy: "+e.message);
+ }
+}
+
+async function loadRandomMessages(){
+ if(!currentMatchId)return;
+ const matchId=currentMatchId;
+
+ const {data,error}=await db
+  .from("random_messages")
+  .select("id,match_id,user_id,content,created_at")
+  .eq("match_id",matchId)
+  .order("created_at",{ascending:true})
+  .limit(100);
+
+ if(error){
+  $("randomMessages").textContent="Błąd wiadomości: "+error.message;
+  return;
+ }
+
+ if(currentMatchId!==matchId)return;
+
+ $("randomMessages").innerHTML="";
+ for(const m of data||[])await addRandomMessage(m);
+}
+
+async function addRandomMessage(m){
+ if(!m||!m.id||randomMessageIds.has(m.id))return;
+ if(!currentMatchId||m.match_id!==currentMatchId)return;
+
+ randomMessageIds.add(m.id);
+
+ const el=document.createElement("div");
+ el.className="msg";
+
+ let author="Użytkownik";
+
+ if(m.user_id===user.id){
+  author=nick;
+ }else{
+  const {data}=await db.from("profiles")
+   .select("nickname").eq("id",m.user_id).maybeSingle();
+  if(data?.nickname)author=data.nickname;
+ }
+
+ const b=document.createElement("b");
+ b.textContent=author+": ";
+
+ const span=document.createElement("span");
+ span.textContent=m.content;
+
+ el.append(b,span);
+ $("randomMessages").appendChild(el);
+ $("randomMessages").scrollTop=$("randomMessages").scrollHeight;
+}
+
+async function sendRandomMessage(){
+ const content=$("randomMessageInput").value.trim();
+ if(!content||!currentMatchId||!user)return;
+
+ $("randomSendButton").disabled=true;
+ $("randomMessageInput").value="";
+
+ const {error}=await db.from("random_messages").insert({
+  match_id:currentMatchId,
+  user_id:user.id,
+  content
+ });
+
+ if(error){
+  status("Błąd wysyłania: "+error.message);
+  $("randomMessageInput").value=content;
+ }else{
+  status("");
+ }
+
+ $("randomSendButton").disabled=false;
+}
+
+$("randomMessageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendRandomMessage();
+ }
+});
+
+function startMatchMonitor(){
+ stopMatchTimer();
+
+ const matchId=currentMatchId;
+
+ matchTimer=setInterval(async()=>{
+  if(!currentMatchId||currentMatchId!==matchId){
+   stopMatchTimer();
+   return;
+  }
+
+  const {data,error}=await db
+   .from("random_matches")
+   .select("ended_at")
+   .eq("id",matchId)
+   .maybeSingle();
+
+  if(error){
+   console.error("Kontrola rozmowy:",error);
+   return;
+  }
+
+  if(data?.ended_at){
+   await closeRandomChat("Druga osoba zakończyła rozmowę.");
+  }
+ },2500);
+}
+
+async function endRandomChat(){
+ if(!currentMatchId||endingRandom)return;
+
+ endingRandom=true;
+ $("randomSendButton").disabled=true;
+
+ const matchId=currentMatchId;
+
+ try{
+  const {error}=await db.rpc("end_random_match",{
+   p_match_id:matchId
+  });
+
+  if(error)throw error;
+
+  await closeRandomChat("Rozmowa zakończona.");
+ }catch(e){
+  status("Błąd kończenia rozmowy: "+e.message);
+  $("randomSendButton").disabled=false;
+ }finally{
+  endingRandom=false;
+ }
+}
+
+async function closeRandomChat(message){
+ stopMatchTimer();
+
+ if(randomChannel){
+  await db.removeChannel(randomChannel);
+  randomChannel=null;
+ }
+
+ currentMatchId=null;
+ randomPartnerId=null;
+ randomMessageIds.clear();
+
+ $("randomMessages").innerHTML="";
+ $("randomMessageInput").value="";
+ $("randomSendButton").disabled=false;
+
+ $("randomStartButton").classList.remove("hidden");
+ $("randomStartButton").disabled=false;
+ $("randomCancelButton").classList.add("hidden");
+ $("randomWaiting").classList.add("hidden");
+
+ showScreen("random");
+ status(message||"Rozmowa zakończona.");
+}
+
+async function backFromRandom(){
+ if(currentMatchId){
+  status("Najpierw zakończ aktywną rozmowę.");
+  return;
+ }
+
+ if(searchTimer){
+  await cancelRandomSearch();
+ }
+
+ showScreen("dashboard");
+}
+
+/* WYLOGOWANIE I START */
+
 async function logout(){
+ stopSearchTimer();
+ stopMatchTimer();
+
  if(channel){
   await db.removeChannel(channel);
   channel=null;
  }
 
- realtimeReady=false;
+ if(randomChannel){
+  await db.removeChannel(randomChannel);
+  randomChannel=null;
+ }
+
+ try{
+  await db.rpc("leave_random_queue");
+ }catch(e){}
+
+ if(currentMatchId){
+  try{
+   await db.rpc("end_random_match",{p_match_id:currentMatchId});
+  }catch(e){}
+ }
+
+ currentMatchId=null;
+ randomPartnerId=null;
+ randomMessageIds.clear();
  messageIds.clear();
+ realtimeReady=false;
+ room=null;
 
  await db.auth.signOut();
+
  user=null;
- room=null;
  nick="";
  showScreen("home");
 }
