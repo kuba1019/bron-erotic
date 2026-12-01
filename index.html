@@ -25,6 +25,7 @@ textarea{min-height:100px;resize:vertical;font-family:Arial}
 button{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(110deg,#8e183e,#d82d60 55%,#f05b87);color:white;font-size:13px;font-weight:bold;letter-spacing:1px;margin:7px 0;cursor:pointer}
 button:hover{filter:brightness(1.13)}
 button.secondary{background:#24121c;border:1px solid #713149;color:#f5c5d3}
+button.danger{background:linear-gradient(110deg,#651326,#a51e42);border:1px solid #d83c65}
 button:disabled{opacity:.5}
 .hidden{display:none!important}
 .option{background:linear-gradient(120deg,#28121e,#170d16);border:1px solid #713149;padding:16px;border-radius:14px;margin:10px 0;cursor:pointer}
@@ -44,8 +45,6 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 .profile-info b{color:#ffb1c8}
 .profile-info p{margin:5px 0;font-size:13px}
 .field-label{display:block;color:#ff8eac;font-size:13px;margin-top:12px}
-
-/* KOMUNIKATOR */
 .messenger-shell{display:grid;grid-template-columns:340px minmax(0,1fr);gap:13px;min-height:calc(100vh - 130px);background:#0c070c;border:1px solid #54253a;border-radius:20px;padding:12px}
 .inbox-panel,.chat-panel{background:linear-gradient(160deg,#1d1019,#100910);border:1px solid #51263a;border-radius:16px;padding:16px;min-width:0}
 .inbox-panel{display:flex;flex-direction:column;overflow:hidden}
@@ -78,20 +77,15 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 .online-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#46d58a;margin-right:5px}
 .offline-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#777;margin-right:5px}
 .unread{background:#e83269;color:white;border-radius:20px;padding:3px 8px;font-size:11px}
+.blocked-label{color:#ff789b;font-size:12px;font-weight:bold}
 @media(max-width:800px){
- .app{padding:8px}
- .logo{padding:8px 0 12px}
- .logo h1{font-size:27px;letter-spacing:4px}
- .card{padding:15px}
- .messenger-shell{display:block;min-height:0;padding:7px}
- .inbox-panel{min-height:70vh;padding:13px}
- .chat-panel{display:none;min-height:calc(100dvh - 25px);padding:11px}
- #privateChatPanel.active{display:flex}
- #privateInboxPanel.mobile-hidden{display:none}
+ .app{padding:8px}.logo{padding:8px 0 12px}.logo h1{font-size:27px;letter-spacing:4px}
+ .card{padding:15px}.messenger-shell{display:block;min-height:0;padding:7px}
+ .inbox-panel{min-height:70vh;padding:13px}.chat-panel{display:none;min-height:calc(100dvh - 25px);padding:11px}
+ #privateChatPanel.active{display:flex}#privateInboxPanel.mobile-hidden{display:none}
  .mobile-back{display:block;width:auto;padding:9px 12px;margin:0 0 0 auto;font-size:11px}
  #privateMessages{height:calc(100dvh - 270px);max-height:none;min-height:250px;padding:11px}
- .msg{max-width:90%}
- .private-compose{padding:6px;gap:5px}
+ .msg{max-width:90%}.private-compose{padding:6px;gap:5px}
  .private-compose button{min-width:72px;padding:13px 8px}
  .attach-button{min-width:40px;width:40px}
 }
@@ -104,14 +98,12 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 
 <section id="home">
 <div class="card">
-<h2>Witaj w BRON EROTIC</h2>
-<p>Rozmowy, poznawanie ludzi i prywatne wiadomości.</p>
+<h2>Witaj w BRON EROTIC</h2><p>Rozmowy, poznawanie ludzi i prywatne wiadomości.</p>
 <label class="age"><input type="checkbox" id="adult"><span>Potwierdzam, że mam ukończone 18 lat.</span></label>
 <button onclick="goGuest()">WEJDŹ ANONIMOWO</button>
 <button class="secondary" onclick="showScreen('login')">ZALOGUJ SIĘ</button>
 <button class="secondary" onclick="showScreen('register')">UTWÓRZ KONTO</button>
-</div>
-</section>
+</div></section>
 
 <section id="guest" class="hidden"><div class="card">
 <h2>Wejście jako gość</h2><p>Wybierz pseudonim.</p>
@@ -121,22 +113,18 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 </div></section>
 
 <section id="login" class="hidden"><div class="card">
-<h2>Logowanie</h2>
-<input id="loginEmail" type="email" placeholder="E-mail">
+<h2>Logowanie</h2><input id="loginEmail" type="email" placeholder="E-mail">
 <input id="loginPassword" type="password" placeholder="Hasło">
 <label class="age"><input type="checkbox" id="adultLogin"><span>Potwierdzam, że mam ukończone 18 lat.</span></label>
-<button onclick="login()">ZALOGUJ</button>
-<button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
+<button onclick="login()">ZALOGUJ</button><button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
 </div></section>
 
 <section id="register" class="hidden"><div class="card">
-<h2>Rejestracja</h2>
-<input id="regNick" maxlength="24" placeholder="Nick">
+<h2>Rejestracja</h2><input id="regNick" maxlength="24" placeholder="Nick">
 <input id="regEmail" type="email" placeholder="E-mail">
 <input id="regPassword" type="password" placeholder="Hasło – minimum 6 znaków">
 <label class="age"><input type="checkbox" id="adultRegister"><span>Potwierdzam, że mam ukończone 18 lat.</span></label>
-<button onclick="register()">UTWÓRZ KONTO</button>
-<button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
+<button onclick="register()">UTWÓRZ KONTO</button><button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
 </div></section>
 
 <section id="dashboard" class="hidden"><div class="card">
@@ -144,6 +132,7 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 <button onclick="openMyProfile()">MÓJ PROFIL</button>
 <button class="secondary" onclick="loadPublicProfiles()">PRZEGLĄDAJ PROFILE</button>
 <button class="secondary" onclick="openPrivateInbox()">WIADOMOŚCI</button>
+<button class="secondary" onclick="loadBlockedUsers()">ZABLOKOWANI UŻYTKOWNICY</button>
 <div id="rooms">Ładowanie pokoi...</div>
 <div class="option" onclick="startRandomChat()"><b>⇄ LOSOWY CZAT 1 NA 1</b><p>Znajdź przypadkowego rozmówcę.</p></div>
 <button class="secondary" onclick="logout()">WYLOGUJ</button>
@@ -170,8 +159,16 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 <section id="profileView" class="hidden"><div class="card">
 <div id="profileViewContent"></div>
 <button id="profileMessageButton" onclick="startPrivateMessage()">NAPISZ WIADOMOŚĆ</button>
+<button id="profileBlockButton" class="danger" onclick="toggleProfileBlock()">ZABLOKUJ UŻYTKOWNIKA</button>
 <button class="secondary" onclick="loadPublicProfiles()">WRÓĆ DO PROFILI</button>
 <button class="secondary" onclick="showScreen('dashboard')">MENU GŁÓWNE</button>
+</div></section>
+
+<section id="blockedUsers" class="hidden"><div class="card">
+<h2>Zablokowani użytkownicy</h2>
+<p>Osoby z tej listy nie mogą wysyłać Ci prywatnych wiadomości. Możesz je odblokować w dowolnym momencie.</p>
+<div id="blockedUsersList">Ładowanie...</div>
+<button class="secondary" onclick="showScreen('dashboard')">WRÓĆ</button>
 </div></section>
 
 <section id="privateMessenger" class="hidden">
@@ -197,16 +194,13 @@ footer{text-align:center;color:#80616d;font-size:11px;padding:20px}
 <input id="privateMessageInput" maxlength="2000" placeholder="Napisz wiadomość...">
 <button onclick="sendPrivateMessage()">WYŚLIJ</button>
 </div>
-</div>
-</div>
-</div>
+</div></div></div>
 </section>
 
 <section id="chat" class="hidden"><div class="card">
 <h2 id="roomTitle">Pokój</h2><div id="messages" class="messages"></div>
 <input id="messageInput" maxlength="2000" placeholder="Napisz wiadomość...">
-<button onclick="sendMessage()">WYŚLIJ</button>
-<button class="secondary" onclick="backRooms()">WRÓĆ DO POKOI</button>
+<button onclick="sendMessage()">WYŚLIJ</button><button class="secondary" onclick="backRooms()">WRÓĆ DO POKOI</button>
 </div></section>
 
 <section id="randomWaiting" class="hidden"><div class="card">
@@ -232,7 +226,7 @@ let db=null,user=null,room=null,channel=null,nick="";
 let currentMatchId=null,randomChannel=null,searchTimer=null,matchTimer=null;
 let searchBusy=false,monitorBusy=false,selectedProfileId=null;
 let currentConversationId=null,privateRefreshTimer=null,privateRefreshBusy=false,privatePartnerId=null;
-let presenceTimer=null,unreadTimer=null;
+let presenceTimer=null,unreadTimer=null,selectedProfileBlocked=false;
 
 const $=id=>document.getElementById(id);
 function status(message){$("status").textContent=message||"";}
@@ -304,6 +298,69 @@ async function getPresence(uid){
  return {online,text:online?"Online":"Ostatnio: "+new Date(data.last_seen).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})};
 }
 
+/* BLOKOWANIE */
+async function isBlocked(pid){
+ if(!user||!pid)return false;
+ const {data,error}=await db.rpc("is_private_blocked",{p_user_id:pid});
+ if(error)throw error;
+ return data===true;
+}
+async function toggleProfileBlock(){
+ if(!user||!selectedProfileId)return;
+ try{
+  if(selectedProfileBlocked){
+   const {error}=await db.from("user_blocks").delete().eq("blocker_id",user.id).eq("blocked_id",selectedProfileId);
+   if(error)throw error;
+   selectedProfileBlocked=false;
+   $("profileBlockButton").textContent="ZABLOKUJ UŻYTKOWNIKA";
+   $("profileBlockButton").classList.add("danger");
+   $("profileMessageButton").disabled=false;
+   $("profileMessageButton").classList.remove("hidden");
+   status("Użytkownik został odblokowany.");
+  }else{
+   if(!confirm("Czy na pewno chcesz zablokować tego użytkownika? Nie będziecie mogli wysyłać sobie prywatnych wiadomości."))return;
+   const {error}=await db.from("user_blocks").insert({blocker_id:user.id,blocked_id:selectedProfileId});
+   if(error&&error.code!=="23505")throw error;
+   selectedProfileBlocked=true;
+   $("profileBlockButton").textContent="ODBLOCKUJ UŻYTKOWNIKA";
+   $("profileBlockButton").classList.remove("danger");
+   $("profileMessageButton").disabled=true;
+   $("profileMessageButton").classList.add("hidden");
+   if(currentConversationId&&privatePartnerId===selectedProfileId)backToPrivateInbox();
+   status("Użytkownik został zablokowany.");
+  }
+ }catch(e){status("Błąd zmiany blokady: "+e.message);}
+}
+async function loadBlockedUsers(){
+ if(!user)return;
+ showScreen("blockedUsers");
+ const box=$("blockedUsersList");box.textContent="Ładowanie...";
+ try{
+  const {data,error}=await db.from("user_blocks").select("blocked_id,created_at").eq("blocker_id",user.id).order("created_at",{ascending:false});
+  if(error)throw error;
+  box.innerHTML="";
+  if(!data?.length){box.textContent="Nie masz zablokowanych użytkowników.";return;}
+  for(const item of data){
+   const {data:p,error:pe}=await db.from("profiles").select("nickname,avatar_url").eq("id",item.blocked_id).maybeSingle();
+   if(pe)throw pe;
+   const row=document.createElement("div");row.className="profile-card";
+   const img=document.createElement("img");img.className="avatar";img.src=p?.avatar_url||"";img.onerror=()=>img.removeAttribute("src");
+   const info=document.createElement("div");info.className="profile-info";
+   const name=document.createElement("b");name.textContent=p?.nickname||"Użytkownik";
+   const note=document.createElement("p");note.textContent="Zablokowany użytkownik";
+   const btn=document.createElement("button");btn.className="secondary";btn.style.width="auto";btn.textContent="ODBLOKUJ";
+   btn.onclick=async()=>{
+    btn.disabled=true;
+    const {error}=await db.from("user_blocks").delete().eq("blocker_id",user.id).eq("blocked_id",item.blocked_id);
+    if(error){btn.disabled=false;status("Błąd odblokowania: "+error.message);return;}
+    row.remove();status("Użytkownik został odblokowany.");
+    if(!box.children.length)box.textContent="Nie masz zablokowanych użytkowników.";
+   };
+   info.append(name,note);row.append(img,info,btn);box.append(row);
+  }
+ }catch(e){box.textContent="Błąd pobierania listy: "+e.message;}
+}
+
 /* PROFIL */
 async function openMyProfile(){
  if(!user)return;
@@ -355,12 +412,19 @@ async function openPublicProfile(id){
  try{
   const {data:p,error}=await db.from("profiles").select("id,nickname,age,gender,bio,avatar_url").eq("id",id).maybeSingle();
   if(error)throw error;if(!p)throw new Error("Brak profilu.");
-  selectedProfileId=p.id;const box=$("profileViewContent");box.innerHTML="";
+  selectedProfileId=p.id;
+  selectedProfileBlocked=await isBlocked(p.id);
+  const box=$("profileViewContent");box.innerHTML="";
   const img=document.createElement("img");img.className="avatar-large";img.src=p.avatar_url||"";img.onerror=()=>img.removeAttribute("src");
   const name=document.createElement("h2");name.style.textAlign="center";name.textContent=p.nickname||"Użytkownik";
   const details=document.createElement("p");details.style.textAlign="center";details.textContent=[p.age?p.age+" lat":null,p.gender].filter(Boolean).join(" · ");
   const bio=document.createElement("p");bio.textContent=p.bio||"Ten użytkownik nie dodał opisu.";
-  box.append(img,name,details,bio);showScreen("profileView");
+  box.append(img,name,details,bio);
+  $("profileBlockButton").textContent=selectedProfileBlocked?"ODBLOKUJ UŻYTKOWNIKA":"ZABLOKUJ UŻYTKOWNIKA";
+  $("profileBlockButton").classList.toggle("danger",!selectedProfileBlocked);
+  $("profileMessageButton").classList.toggle("hidden",selectedProfileBlocked);
+  $("profileMessageButton").disabled=selectedProfileBlocked;
+  showScreen("profileView");
  }catch(e){status("Błąd profilu: "+e.message);}
 }
 
@@ -368,6 +432,8 @@ async function openPublicProfile(id){
 async function startPrivateMessage(){
  if(!user||!selectedProfileId)return;
  if(selectedProfileId===user.id){status("Nie możesz pisać do siebie.");return;}
+ try{if(await isBlocked(selectedProfileId)){status("Ta osoba jest zablokowana. Odblokuj ją, aby rozpocząć rozmowę.");return;}}
+ catch(e){status("Nie udało się sprawdzić blokady: "+e.message);return;}
  await openPrivateChat(selectedProfileId);
 }
 async function findOrCreateConversation(pid){
@@ -381,6 +447,7 @@ async function openPrivateChat(pid,cid=null){
  if(!user||!pid)return;
  stopPrivateRefresh();
  try{
+  if(await isBlocked(pid)){status("Nie można otworzyć rozmowy. Jeden z użytkowników zablokował drugiego.");return;}
   const conv=cid?{id:cid}:await findOrCreateConversation(pid);
   currentConversationId=conv.id;privatePartnerId=pid;
   const {data:p,error}=await db.from("profiles").select("nickname,avatar_url").eq("id",pid).maybeSingle();
@@ -388,8 +455,7 @@ async function openPrivateChat(pid,cid=null){
   $("privateChatTitle").textContent=p?.nickname||"Użytkownik";
   $("privatePartnerAvatar").src=p?.avatar_url||"";
   $("privatePartnerAvatar").onerror=()=>$("privatePartnerAvatar").removeAttribute("src");
-  await updateReadMarker();
-  await updatePartnerStatus();
+  await updateReadMarker();await updatePartnerStatus();
   showScreen("privateMessenger");
   $("privateInboxPanel").classList.add("mobile-hidden");
   $("privateChatPanel").classList.add("active");
@@ -398,8 +464,10 @@ async function openPrivateChat(pid,cid=null){
   privateRefreshTimer=setInterval(async()=>{
    if(!currentConversationId||privateRefreshBusy)return;
    privateRefreshBusy=true;
-   try{await loadPrivateMessages();await updatePartnerStatus();await updateReadMarker();}
-   catch(e){console.warn(e.message);}
+   try{
+    if(await isBlocked(privatePartnerId)){backToPrivateInbox();status("Ta rozmowa została zablokowana.");return;}
+    await loadPrivateMessages();await updatePartnerStatus();await updateReadMarker();
+   }catch(e){console.warn(e.message);}
    finally{privateRefreshBusy=false;}
   },4000);
  }catch(e){status("Nie udało się otworzyć rozmowy: "+e.message);}
@@ -446,13 +514,13 @@ async function sendPrivateMessage(){
  const input=$("privateMessageInput"),content=input.value.trim();
  if(!currentConversationId||!user)return;
  if(!content){status("Wpisz treść wiadomości.");return;}
- input.value="";
  try{
+  if(await isBlocked(privatePartnerId)){status("Nie można wysłać wiadomości. Rozmowa jest zablokowana.");return;}
+  input.value="";
   const {error}=await db.from("private_messages").insert({conversation_id:currentConversationId,sender_id:user.id,content});
   if(error)throw error;await loadPrivateMessages();status("");
  }catch(e){input.value=content;status("Błąd wysyłania: "+e.message);}
 }
-inputPrivateSetup();
 function inputPrivateSetup(){
  $("privateMessageInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendPrivateMessage();}});
  $("privateFileInput").addEventListener("change",uploadPrivateImage);
@@ -462,8 +530,9 @@ async function uploadPrivateImage(e){
  if(!file||!currentConversationId||!user)return;
  if(!file.type.startsWith("image/")){status("Wybierz plik graficzny.");return;}
  if(file.size>10*1024*1024){status("Maksymalny rozmiar zdjęcia to 10 MB.");return;}
- status("Wysyłanie zdjęcia...");
  try{
+  if(await isBlocked(privatePartnerId)){status("Nie można wysłać zdjęcia. Rozmowa jest zablokowana.");return;}
+  status("Wysyłanie zdjęcia...");
   const path=user.id+"/"+currentConversationId+"/"+Date.now()+"_"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
   const {error:uploadError}=await db.storage.from("private-chat-files").upload(path,file,{upsert:false,contentType:file.type});
   if(uploadError)throw uploadError;
@@ -646,6 +715,7 @@ async function startApp(){
   if(data.session)await enterApp(data.session.user,false);
  }catch(e){status("Błąd uruchamiania: "+e.message);}
 }
+inputPrivateSetup();
 startApp();
 </script>
 </body>
