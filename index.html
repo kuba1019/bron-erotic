@@ -115,6 +115,7 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 
 <button onclick="openMyProfile()">MÓJ PROFIL</button>
 <button class="secondary" onclick="loadPublicProfiles()">PRZEGLĄDAJ PROFILE</button>
+<button class="secondary" onclick="openPrivateInbox()">WIADOMOŚCI</button>
 
 <div id="rooms">Ładowanie pokoi...</div>
 
@@ -131,13 +132,10 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <div class="card">
 <h2>Edytuj mój profil</h2>
 <p>Uzupełnij informacje, które będą widoczne dla innych użytkowników.</p>
-
 <label class="field-label">Nick</label>
 <input id="profileNick" maxlength="24" placeholder="Twój nick">
-
 <label class="field-label">Wiek</label>
 <input id="profileAge" type="number" min="18" max="100" placeholder="Wiek">
-
 <label class="field-label">Płeć</label>
 <select id="profileGender">
 <option value="">Nie podano</option>
@@ -145,15 +143,11 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <option value="Kobieta">Kobieta</option>
 <option value="Inna">Inna</option>
 </select>
-
 <label class="field-label">Opis o sobie</label>
 <textarea id="profileBio" maxlength="500" placeholder="Napisz coś o sobie..."></textarea>
-
 <label class="field-label">Link do zdjęcia profilowego</label>
 <input id="profileAvatar" type="url" placeholder="https://...">
-
 <img id="profilePreview" class="avatar-large hidden" alt="Podgląd zdjęcia">
-
 <button onclick="saveMyProfile()">ZAPISZ PROFIL</button>
 <button class="secondary" onclick="showScreen('dashboard')">WRÓĆ</button>
 </div>
@@ -171,8 +165,28 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <section id="profileView" class="hidden">
 <div class="card">
 <div id="profileViewContent"></div>
+<button id="profileMessageButton" onclick="startPrivateMessage()">NAPISZ WIADOMOŚĆ</button>
 <button class="secondary" onclick="loadPublicProfiles()">WRÓĆ DO PROFILI</button>
 <button class="secondary" onclick="showScreen('dashboard')">MENU GŁÓWNE</button>
+</div>
+</section>
+
+<section id="privateInbox" class="hidden">
+<div class="card">
+<h2>Moje wiadomości</h2>
+<p>Twoje prywatne rozmowy.</p>
+<div id="privateInboxList">Ładowanie rozmów...</div>
+<button class="secondary" onclick="showScreen('dashboard')">MENU GŁÓWNE</button>
+</div>
+</section>
+
+<section id="privateChat" class="hidden">
+<div class="card">
+<h2 id="privateChatTitle">Prywatna rozmowa</h2>
+<div id="privateMessages" class="messages"></div>
+<input id="privateMessageInput" maxlength="2000" placeholder="Napisz prywatną wiadomość...">
+<button onclick="sendPrivateMessage()">WYŚLIJ</button>
+<button class="secondary" onclick="openPrivateInbox()">WRÓĆ DO WIADOMOŚCI</button>
 </div>
 </section>
 
@@ -219,13 +233,27 @@ let db=null,user=null,room=null,channel=null,nick="";
 let currentMatchId=null,randomChannel=null,searchTimer=null,matchTimer=null;
 let searchBusy=false,monitorBusy=false;
 
+let selectedProfileId=null;
+let currentConversationId=null;
+let privateRefreshTimer=null;
+let privateRefreshBusy=false;
+let privatePartnerId=null;
+
 const $=id=>document.getElementById(id);
 
 function status(message){
  $("status").textContent=message||"";
 }
 
+function stopPrivateRefresh(){
+ if(privateRefreshTimer){
+  clearInterval(privateRefreshTimer);
+  privateRefreshTimer=null;
+ }
+}
+
 function showScreen(id){
+ if(id!=="privateChat")stopPrivateRefresh();
  document.querySelectorAll("section").forEach(s=>s.classList.add("hidden"));
  const target=$(id);
  if(target)target.classList.remove("hidden");
@@ -457,6 +485,7 @@ async function openPublicProfile(profileId){
    .eq("id",profileId).maybeSingle();
   if(error)throw error;
   if(!p)throw new Error("Nie znaleziono profilu.");
+  selectedProfileId=p.id;
   const box=$("profileViewContent");
   box.innerHTML="";
   const img=document.createElement("img");
@@ -476,8 +505,244 @@ async function openPublicProfile(profileId){
   bio.style.whiteSpace="pre-wrap";
   bio.textContent=p.bio||"Ten użytkownik nie dodał jeszcze opisu.";
   box.append(img,name,details,heading,bio);
+  $("profileMessageButton").classList.remove("hidden");
   showScreen("profileView");
  }catch(e){status("Błąd profilu: "+e.message);}
+}
+
+/* PRYWATNE WIADOMOŚCI */
+
+async function startPrivateMessage(){
+ if(!user||!selectedProfileId)return;
+ if(selectedProfileId===user.id){
+  status("Nie możesz wysłać wiadomości do samego siebie.");
+  return;
+ }
+ await openPrivateChat(selectedProfileId);
+}
+
+async function findOrCreateConversation(partnerId){
+ const first=user.id;
+ const second=partnerId;
+
+ const {data:existing,error:findError}=await db
+  .from("private_conversations")
+  .select("id,user1_id,user2_id")
+  .or("and(user1_id.eq."+first+",user2_id.eq."+second+"),and(user1_id.eq."+second+",user2_id.eq."+first+")")
+  .limit(1);
+
+ if(findError)throw findError;
+ if(existing&&existing.length)return existing[0];
+
+ const {data:created,error:createError}=await db
+  .from("private_conversations")
+  .insert({user1_id:first,user2_id:second})
+  .select("id,user1_id,user2_id")
+  .single();
+
+ if(createError)throw createError;
+ return created;
+}
+
+async function openPrivateChat(partnerId,conversationId=null){
+ if(!user||!partnerId)return;
+ if(partnerId===user.id){
+  status("Nie możesz rozpocząć rozmowy z samym sobą.");
+  return;
+ }
+
+ stopPrivateRefresh();
+ status("Otwieranie prywatnej rozmowy...");
+
+ try{
+  let conversation;
+  if(conversationId){
+   conversation={id:conversationId};
+  }else{
+   conversation=await findOrCreateConversation(partnerId);
+  }
+
+  currentConversationId=conversation.id;
+  privatePartnerId=partnerId;
+
+  const {data:partner,error:partnerError}=await db
+   .from("profiles")
+   .select("nickname")
+   .eq("id",partnerId)
+   .maybeSingle();
+
+  if(partnerError)throw partnerError;
+
+  $("privateChatTitle").textContent="Rozmowa z "+(partner?.nickname||"Użytkownikiem");
+  showScreen("privateChat");
+  await loadPrivateMessages();
+
+  privateRefreshTimer=setInterval(async()=>{
+   if(!currentConversationId||privateRefreshBusy)return;
+   privateRefreshBusy=true;
+   try{await loadPrivateMessages();}
+   catch(e){console.error("Odświeżanie wiadomości:",e.message);}
+   finally{privateRefreshBusy=false;}
+  },3000);
+
+ }catch(e){
+  currentConversationId=null;
+  status("Nie udało się otworzyć rozmowy: "+e.message);
+ }
+}
+
+async function loadPrivateMessages(){
+ if(!currentConversationId||!user)return;
+
+ const {data,error}=await db
+  .from("private_messages")
+  .select("id,sender_id,content,created_at")
+  .eq("conversation_id",currentConversationId)
+  .order("created_at",{ascending:true})
+  .limit(100);
+
+ if(error)throw error;
+
+ const container=$("privateMessages");
+ container.innerHTML="";
+
+ if(!data||data.length===0){
+  container.textContent="To początek Waszej rozmowy. Napisz pierwszą wiadomość.";
+  return;
+ }
+
+ const profileCache={};
+
+ for(const m of data){
+  let author="Użytkownik";
+
+  if(m.sender_id===user.id){
+   author=nick;
+  }else{
+   if(!profileCache[m.sender_id]){
+    const {data:profile}=await db.from("profiles")
+     .select("nickname")
+     .eq("id",m.sender_id)
+     .maybeSingle();
+    profileCache[m.sender_id]=profile?.nickname||"Rozmówca";
+   }
+   author=profileCache[m.sender_id];
+  }
+
+  const el=document.createElement("div");
+  el.className="msg";
+
+  const b=document.createElement("b");
+  b.textContent=author+": ";
+
+  const span=document.createElement("span");
+  span.textContent=m.content;
+
+  el.append(b,span);
+  container.appendChild(el);
+ }
+
+ container.scrollTop=container.scrollHeight;
+}
+
+async function sendPrivateMessage(){
+ const content=$("privateMessageInput").value.trim();
+
+ if(!content||!currentConversationId||!user)return;
+
+ $("privateMessageInput").value="";
+
+ try{
+  const {error}=await db.from("private_messages").insert({
+   conversation_id:currentConversationId,
+   sender_id:user.id,
+   content:content
+  });
+
+  if(error)throw error;
+
+  await loadPrivateMessages();
+  status("");
+ }catch(e){
+  $("privateMessageInput").value=content;
+  status("Nie udało się wysłać wiadomości: "+e.message);
+ }
+}
+
+$("privateMessageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendPrivateMessage();
+ }
+});
+
+async function openPrivateInbox(){
+ if(!user)return;
+
+ stopPrivateRefresh();
+ showScreen("privateInbox");
+ $("privateInboxList").textContent="Ładowanie rozmów...";
+
+ try{
+  const {data:conversations,error}=await db
+   .from("private_conversations")
+   .select("id,user1_id,user2_id,created_at")
+   .or("user1_id.eq."+user.id+",user2_id.eq."+user.id)
+   .order("created_at",{ascending:false})
+   .limit(100);
+
+  if(error)throw error;
+
+  const container=$("privateInboxList");
+  container.innerHTML="";
+
+  if(!conversations||conversations.length===0){
+   container.textContent="Nie masz jeszcze prywatnych rozmów. Otwórz profil innej osoby i kliknij NAPISZ WIADOMOŚĆ.";
+   return;
+  }
+
+  for(const conversation of conversations){
+   const partnerId=conversation.user1_id===user.id
+    ?conversation.user2_id:conversation.user1_id;
+
+   const {data:partner}=await db.from("profiles")
+    .select("nickname,age,avatar_url")
+    .eq("id",partnerId)
+    .maybeSingle();
+
+   const {data:lastMessages}=await db.from("private_messages")
+    .select("content,created_at")
+    .eq("conversation_id",conversation.id)
+    .order("created_at",{ascending:false})
+    .limit(1);
+
+   const card=document.createElement("div");
+   card.className="profile-card";
+
+   const img=document.createElement("img");
+   img.className="avatar";
+   img.alt="Zdjęcie profilowe";
+   img.src=partner?.avatar_url||"";
+   img.onerror=()=>img.removeAttribute("src");
+
+   const info=document.createElement("div");
+   info.className="profile-info";
+
+   const name=document.createElement("b");
+   name.textContent=partner?.nickname||"Użytkownik";
+
+   const details=document.createElement("p");
+   details.textContent=lastMessages?.[0]?.content||"Brak wiadomości";
+
+   info.append(name,details);
+   card.append(img,info);
+
+   card.onclick=()=>openPrivateChat(partnerId,conversation.id);
+   container.appendChild(card);
+  }
+ }catch(e){
+  $("privateInboxList").textContent="Błąd pobierania rozmów: "+e.message;
+ }
 }
 
 /* POKOJE */
@@ -559,7 +824,9 @@ async function sendMessage(){
  else status("");
 }
 
-$("messageInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendMessage();});
+$("messageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendMessage();
+});
 
 async function backRooms(){
  if(channel){await db.removeChannel(channel);channel=null;}
@@ -664,7 +931,9 @@ async function sendRandomMessage(){
  if(error){status("Błąd wysyłania: "+error.message);$("randomMessageInput").value=content;}
 }
 
-$("randomMessageInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendRandomMessage();});
+$("randomMessageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendRandomMessage();
+});
 
 function startMatchMonitor(){
  stopMatchTimer();
@@ -715,7 +984,7 @@ async function endRandomChat(){
 /* WYLOGOWANIE I URUCHOMIENIE */
 
 async function logout(){
- stopSearchTimer();stopMatchTimer();
+ stopSearchTimer();stopMatchTimer();stopPrivateRefresh();
  if(channel){await db.removeChannel(channel);channel=null;}
  if(randomChannel){await db.removeChannel(randomChannel);randomChannel=null;}
  if(currentMatchId){
@@ -725,6 +994,8 @@ async function logout(){
  await db.rpc("leave_random_queue");
  await db.auth.signOut();
  user=null;room=null;nick="";
+ currentConversationId=null;
+ privatePartnerId=null;
  showScreen("home");
 }
 
