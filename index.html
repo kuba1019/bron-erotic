@@ -17,7 +17,8 @@ body{margin:0;background:#090711;color:white;font-family:Arial,sans-serif}
 .card{background:#171323;border:1px solid #55327a;border-radius:16px;padding:18px;margin-bottom:15px}
 h2{font-size:21px}
 p{color:#bcb5c9;line-height:1.5}
-input:not([type=checkbox]){width:100%;padding:14px;margin:7px 0;border:1px solid #514064;border-radius:10px;background:#0d0a15;color:white;font-size:15px}
+input:not([type=checkbox]),select,textarea{width:100%;padding:14px;margin:7px 0;border:1px solid #514064;border-radius:10px;background:#0d0a15;color:white;font-size:15px}
+textarea{min-height:100px;resize:vertical;font-family:Arial}
 button{width:100%;padding:14px;border:0;border-radius:10px;background:linear-gradient(100deg,#8536d4,#bd54f4);color:white;font-size:15px;font-weight:bold;margin:7px 0;cursor:pointer}
 button.secondary{background:#282035;border:1px solid #67438a}
 button:disabled{opacity:.5}
@@ -34,6 +35,13 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 .waiting strong{display:block;font-size:18px;margin-bottom:12px}
 .partner{text-align:center;color:#e0baff;font-size:15px;margin:10px 0}
 .small{line-height:1.5}
+.profile-card{background:#21182f;border:1px solid #583b76;border-radius:13px;padding:14px;margin:10px 0;display:flex;gap:13px;align-items:center;cursor:pointer}
+.avatar{width:76px;height:76px;min-width:76px;border-radius:50%;object-fit:cover;background:#39244e;border:2px solid #9b5bd0}
+.avatar-large{width:120px;height:120px;border-radius:50%;object-fit:cover;background:#39244e;border:2px solid #9b5bd0;display:block;margin:10px auto}
+.profile-info{min-width:0;overflow-wrap:anywhere}
+.profile-info b{color:#e0baff}
+.profile-info p{margin:5px 0;font-size:13px}
+.field-label{display:block;color:#d5a4ff;font-size:13px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -105,6 +113,9 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <h2 id="welcome">Witaj!</h2>
 <p>Wybierz, gdzie chcesz rozpocząć rozmowę.</p>
 
+<button onclick="openMyProfile()">MÓJ PROFIL</button>
+<button class="secondary" onclick="loadPublicProfiles()">PRZEGLĄDAJ PROFILE</button>
+
 <div id="rooms">Ładowanie pokoi...</div>
 
 <div class="option" onclick="startRandomChat()">
@@ -113,6 +124,55 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 </div>
 
 <button class="secondary" onclick="logout()">WYLOGUJ</button>
+</div>
+</section>
+
+<section id="profileEdit" class="hidden">
+<div class="card">
+<h2>Edytuj mój profil</h2>
+<p>Uzupełnij informacje, które będą widoczne dla innych użytkowników.</p>
+
+<label class="field-label">Nick</label>
+<input id="profileNick" maxlength="24" placeholder="Twój nick">
+
+<label class="field-label">Wiek</label>
+<input id="profileAge" type="number" min="18" max="100" placeholder="Wiek">
+
+<label class="field-label">Płeć</label>
+<select id="profileGender">
+<option value="">Nie podano</option>
+<option value="Mężczyzna">Mężczyzna</option>
+<option value="Kobieta">Kobieta</option>
+<option value="Inna">Inna</option>
+</select>
+
+<label class="field-label">Opis o sobie</label>
+<textarea id="profileBio" maxlength="500" placeholder="Napisz coś o sobie..."></textarea>
+
+<label class="field-label">Link do zdjęcia profilowego</label>
+<input id="profileAvatar" type="url" placeholder="https://...">
+
+<img id="profilePreview" class="avatar-large hidden" alt="Podgląd zdjęcia">
+
+<button onclick="saveMyProfile()">ZAPISZ PROFIL</button>
+<button class="secondary" onclick="showScreen('dashboard')">WRÓĆ</button>
+</div>
+</section>
+
+<section id="profilesList" class="hidden">
+<div class="card">
+<h2>Profile użytkowników</h2>
+<p>Przeglądaj profile innych osób.</p>
+<div id="profilesContainer">Ładowanie profili...</div>
+<button class="secondary" onclick="showScreen('dashboard')">WRÓĆ</button>
+</div>
+</section>
+
+<section id="profileView" class="hidden">
+<div class="card">
+<div id="profileViewContent"></div>
+<button class="secondary" onclick="loadPublicProfiles()">WRÓĆ DO PROFILI</button>
+<button class="secondary" onclick="showScreen('dashboard')">MENU GŁÓWNE</button>
 </div>
 </section>
 
@@ -155,18 +215,9 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 const SUPABASE_URL="https://hnhfqlbvndyrbdxnwtdu.supabase.co";
 const SUPABASE_KEY="sb_publishable_vDRCZ4527ohdfaiwwEYJAg_a_9jxzz5";
 
-let db=null;
-let user=null;
-let room=null;
-let channel=null;
-let nick="";
-
-let currentMatchId=null;
-let randomChannel=null;
-let searchTimer=null;
-let matchTimer=null;
-let searchBusy=false;
-let monitorBusy=false;
+let db=null,user=null,room=null,channel=null,nick="";
+let currentMatchId=null,randomChannel=null,searchTimer=null,matchTimer=null;
+let searchBusy=false,monitorBusy=false;
 
 const $=id=>document.getElementById(id);
 
@@ -202,6 +253,14 @@ function checkDatabase(){
  return true;
 }
 
+function validImageUrl(value){
+ if(!value)return true;
+ try{
+  const url=new URL(value);
+  return url.protocol==="https:"||url.protocol==="http:";
+ }catch(e){return false;}
+}
+
 function goGuest(){
  if(!ageAccepted("adult"))return;
  showScreen("guest");
@@ -209,16 +268,13 @@ function goGuest(){
 
 async function enterGuest(){
  if(!checkDatabase())return;
-
  nick=safeNick($("guestNick").value);
  if(nick.length<2){
   status("Nick musi mieć minimum 2 znaki.");
   return;
  }
-
  $("guestButton").disabled=true;
  status("Łączenie z serwerem...");
-
  try{
   const {data,error}=await db.auth.signInAnonymously({
    options:{data:{nickname:nick}}
@@ -234,121 +290,212 @@ async function enterGuest(){
 
 async function register(){
  if(!checkDatabase()||!ageAccepted("adultRegister"))return;
-
  nick=safeNick($("regNick").value);
  const email=$("regEmail").value.trim();
  const password=$("regPassword").value;
-
  if(nick.length<2||!email||password.length<6){
   status("Uzupełnij dane. Hasło musi mieć minimum 6 znaków.");
   return;
  }
-
  status("Tworzenie konta...");
-
  try{
   const {data,error}=await db.auth.signUp({
-   email,
-   password,
-   options:{data:{nickname:nick}}
+   email,password,options:{data:{nickname:nick}}
   });
   if(error)throw error;
-
-  if(data.session){
-   await enterApp(data.user,true);
-  }else{
-   status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
-  }
- }catch(e){
-  status("Błąd rejestracji: "+e.message);
- }
+  if(data.session)await enterApp(data.user,true);
+  else status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
+ }catch(e){status("Błąd rejestracji: "+e.message);}
 }
 
 async function login(){
  if(!checkDatabase()||!ageAccepted("adultLogin"))return;
-
  const email=$("loginEmail").value.trim();
  const password=$("loginPassword").value;
-
- if(!email||!password){
-  status("Wpisz e-mail i hasło.");
-  return;
- }
-
+ if(!email||!password){status("Wpisz e-mail i hasło.");return;}
  status("Logowanie...");
-
  try{
   const {data,error}=await db.auth.signInWithPassword({email,password});
   if(error)throw error;
   await enterApp(data.user,true);
- }catch(e){
-  status("Błąd logowania: "+e.message);
- }
+ }catch(e){status("Błąd logowania: "+e.message);}
 }
 
 async function enterApp(u,confirmedAge=false){
  user=u;
-
  try{
-  const {data:profile,error}=await db
-   .from("profiles")
-   .select("nickname")
-   .eq("id",u.id)
-   .maybeSingle();
-
+  const {data:profile,error}=await db.from("profiles")
+   .select("nickname,age,gender,bio,avatar_url")
+   .eq("id",u.id).maybeSingle();
   if(error)throw error;
   if(!profile)throw new Error("Nie znaleziono profilu użytkownika.");
-
   const declaredNick=safeNick(u.user_metadata?.nickname);
   nick=profile.nickname||declaredNick||"Użytkownik";
-
   if(confirmedAge){
-   const {error:updateError}=await db
-    .from("profiles")
-    .update({age_confirmed:true})
-    .eq("id",u.id);
+   const {error:updateError}=await db.from("profiles")
+    .update({age_confirmed:true}).eq("id",u.id);
    if(updateError)throw updateError;
   }
-
   $("welcome").textContent="Witaj, "+nick+"!";
   showScreen("dashboard");
   await loadRooms();
+ }catch(e){status("Błąd profilu: "+e.message);}
+}
 
- }catch(e){
-  status("Błąd profilu: "+e.message);
+/* PROFILE */
+
+async function openMyProfile(){
+ if(!user)return;
+ status("Pobieranie profilu...");
+ try{
+  const {data,error}=await db.from("profiles")
+   .select("nickname,age,gender,bio,avatar_url")
+   .eq("id",user.id).maybeSingle();
+  if(error)throw error;
+  $("profileNick").value=data?.nickname||nick;
+  $("profileAge").value=data?.age||"";
+  $("profileGender").value=data?.gender||"";
+  $("profileBio").value=data?.bio||"";
+  $("profileAvatar").value=data?.avatar_url||"";
+  updateProfilePreview();
+  showScreen("profileEdit");
+ }catch(e){status("Błąd pobierania profilu: "+e.message);}
+}
+
+function updateProfilePreview(){
+ const url=$("profileAvatar").value.trim();
+ const preview=$("profilePreview");
+ if(url&&validImageUrl(url)){
+  preview.src=url;
+  preview.classList.remove("hidden");
+  preview.onerror=()=>preview.classList.add("hidden");
+ }else{
+  preview.removeAttribute("src");
+  preview.classList.add("hidden");
  }
 }
 
+$("profileAvatar").addEventListener("input",updateProfilePreview);
+
+async function saveMyProfile(){
+ if(!user)return;
+ const newNick=safeNick($("profileNick").value);
+ const ageValue=$("profileAge").value.trim();
+ const age=ageValue?Number(ageValue):null;
+ const gender=$("profileGender").value||null;
+ const bio=$("profileBio").value.trim();
+ const avatar=$("profileAvatar").value.trim()||null;
+
+ if(newNick.length<2){status("Nick musi mieć minimum 2 znaki.");return;}
+ if(age!==null&&(!Number.isInteger(age)||age<18||age>100)){
+  status("Wiek musi wynosić od 18 do 100 lat.");return;
+ }
+ if(!validImageUrl(avatar)){
+  status("Podaj prawidłowy adres zdjęcia zaczynający się od http:// lub https://.");
+  return;
+ }
+ status("Zapisywanie profilu...");
+ try{
+  const {error}=await db.from("profiles").update({
+   nickname:newNick,age,gender,bio,avatar_url:avatar
+  }).eq("id",user.id);
+  if(error)throw error;
+  nick=newNick;
+  $("welcome").textContent="Witaj, "+nick+"!";
+  status("Profil został zapisany.");
+ }catch(e){status("Nie udało się zapisać profilu: "+e.message);}
+}
+
+async function loadPublicProfiles(){
+ if(!user)return;
+ showScreen("profilesList");
+ $("profilesContainer").textContent="Ładowanie profili...";
+ try{
+  const {data,error}=await db.from("profiles")
+   .select("id,nickname,age,gender,bio,avatar_url")
+   .neq("id",user.id)
+   .order("nickname",{ascending:true})
+   .limit(100);
+  if(error)throw error;
+  const container=$("profilesContainer");
+  container.innerHTML="";
+  if(!data||data.length===0){
+   container.textContent="Nie ma jeszcze innych profili do wyświetlenia.";
+   return;
+  }
+  data.forEach(p=>{
+   const card=document.createElement("div");
+   card.className="profile-card";
+   const img=document.createElement("img");
+   img.className="avatar";
+   img.alt="Zdjęcie profilowe";
+   img.src=p.avatar_url||"";
+   img.onerror=()=>{img.removeAttribute("src");};
+   const info=document.createElement("div");
+   info.className="profile-info";
+   const name=document.createElement("b");
+   name.textContent=p.nickname||"Użytkownik";
+   const details=document.createElement("p");
+   details.textContent=[p.age?p.age+" lat":null,p.gender].filter(Boolean).join(" · ")||"Brak dodatkowych danych";
+   const bio=document.createElement("p");
+   bio.textContent=p.bio||"Brak opisu";
+   info.append(name,details,bio);
+   card.append(img,info);
+   card.onclick=()=>openPublicProfile(p.id);
+   container.appendChild(card);
+  });
+ }catch(e){
+  $("profilesContainer").textContent="Błąd pobierania profili: "+e.message;
+ }
+}
+
+async function openPublicProfile(profileId){
+ status("Otwieranie profilu...");
+ try{
+  const {data:p,error}=await db.from("profiles")
+   .select("id,nickname,age,gender,bio,avatar_url")
+   .eq("id",profileId).maybeSingle();
+  if(error)throw error;
+  if(!p)throw new Error("Nie znaleziono profilu.");
+  const box=$("profileViewContent");
+  box.innerHTML="";
+  const img=document.createElement("img");
+  img.className="avatar-large";
+  img.alt="Zdjęcie profilowe";
+  img.src=p.avatar_url||"";
+  img.onerror=()=>img.removeAttribute("src");
+  const name=document.createElement("h2");
+  name.style.textAlign="center";
+  name.textContent=p.nickname||"Użytkownik";
+  const details=document.createElement("p");
+  details.style.textAlign="center";
+  details.textContent=[p.age?p.age+" lat":null,p.gender].filter(Boolean).join(" · ")||"Brak dodatkowych danych";
+  const heading=document.createElement("b");
+  heading.textContent="O mnie";
+  const bio=document.createElement("p");
+  bio.style.whiteSpace="pre-wrap";
+  bio.textContent=p.bio||"Ten użytkownik nie dodał jeszcze opisu.";
+  box.append(img,name,details,heading,bio);
+  showScreen("profileView");
+ }catch(e){status("Błąd profilu: "+e.message);}
+}
+
+/* POKOJE */
+
 async function loadRooms(){
  $("rooms").textContent="Ładowanie pokoi...";
-
- const {data,error}=await db
-  .from("rooms")
-  .select("id,name,description")
-  .order("id");
-
- if(error){
-  $("rooms").textContent="Błąd pobierania pokoi: "+error.message;
-  return;
- }
-
+ const {data,error}=await db.from("rooms")
+  .select("id,name,description").order("id");
+ if(error){$("rooms").textContent="Błąd pobierania pokoi: "+error.message;return;}
  $("rooms").innerHTML="";
-
- if(!data||data.length===0){
-  $("rooms").textContent="Nie znaleziono pokoi.";
-  return;
- }
-
+ if(!data||data.length===0){$("rooms").textContent="Nie znaleziono pokoi.";return;}
  data.forEach(r=>{
   const el=document.createElement("div");
   el.className="option";
-
   const title=document.createElement("b");
   title.textContent=r.name;
-
   const desc=document.createElement("p");
   desc.textContent=r.description||"Pokój rozmów";
-
   el.append(title,desc);
   el.onclick=()=>openRoom(r);
   $("rooms").appendChild(el);
@@ -358,61 +505,32 @@ async function loadRooms(){
 async function openRoom(r){
  room=r;
  status("Dołączanie do pokoju...");
-
  try{
-  const {data:member,error:memberError}=await db
-   .from("room_members")
-   .select("room_id")
-   .eq("room_id",r.id)
-   .eq("user_id",user.id)
-   .maybeSingle();
-
+  const {data:member,error:memberError}=await db.from("room_members")
+   .select("room_id").eq("room_id",r.id).eq("user_id",user.id).maybeSingle();
   if(memberError)throw memberError;
-
   if(!member){
-   const {error}=await db
-    .from("room_members")
+   const {error}=await db.from("room_members")
     .insert({room_id:r.id,user_id:user.id});
    if(error)throw error;
   }
-
   $("roomTitle").textContent=r.name;
   showScreen("chat");
   await loadMessages();
-
   if(channel)await db.removeChannel(channel);
-
   channel=db.channel("room-"+r.id+"-"+user.id)
-   .on("postgres_changes",{
-    event:"INSERT",
-    schema:"public",
-    table:"messages",
-    filter:"room_id=eq."+r.id
-   },payload=>{
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"room_id=eq."+r.id},payload=>{
     if(payload.new.user_id!==user.id)addMessage(payload.new);
-   })
-   .subscribe();
-
- }catch(e){
-  status("Nie udało się wejść do pokoju: "+e.message);
- }
+   }).subscribe();
+ }catch(e){status("Nie udało się wejść do pokoju: "+e.message);}
 }
 
 async function loadMessages(){
  $("messages").innerHTML="Ładowanie...";
-
- const {data,error}=await db
-  .from("messages")
+ const {data,error}=await db.from("messages")
   .select("id,user_id,content,created_at")
-  .eq("room_id",room.id)
-  .order("created_at",{ascending:true})
-  .limit(100);
-
- if(error){
-  $("messages").textContent="Błąd wiadomości: "+error.message;
-  return;
- }
-
+  .eq("room_id",room.id).order("created_at",{ascending:true}).limit(100);
+ if(error){$("messages").textContent="Błąd wiadomości: "+error.message;return;}
  $("messages").innerHTML="";
  for(const m of data||[])await addMessage(m);
 }
@@ -420,179 +538,92 @@ async function loadMessages(){
 async function addMessage(m){
  const el=document.createElement("div");
  el.className="msg";
-
  let author="Użytkownik";
-
- if(m.user_id===user.id){
-  author=nick;
- }else{
-  const {data}=await db
-   .from("profiles")
-   .select("nickname")
-   .eq("id",m.user_id)
-   .maybeSingle();
+ if(m.user_id===user.id)author=nick;
+ else{
+  const {data}=await db.from("profiles").select("nickname").eq("id",m.user_id).maybeSingle();
   if(data?.nickname)author=data.nickname;
  }
-
- const b=document.createElement("b");
- b.textContent=author+": ";
-
- const span=document.createElement("span");
- span.textContent=m.content;
-
- el.append(b,span);
- $("messages").appendChild(el);
+ const b=document.createElement("b");b.textContent=author+": ";
+ const span=document.createElement("span");span.textContent=m.content;
+ el.append(b,span);$("messages").appendChild(el);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
 
 async function sendMessage(){
  const content=$("messageInput").value.trim();
  if(!content||!room||!user)return;
-
  $("messageInput").value="";
-
- const {error}=await db
-  .from("messages")
-  .insert({room_id:room.id,user_id:user.id,content});
-
- if(error){
-  status("Błąd wysyłania: "+error.message);
-  $("messageInput").value=content;
- }else{
-  status("");
- }
+ const {error}=await db.from("messages").insert({room_id:room.id,user_id:user.id,content});
+ if(error){status("Błąd wysyłania: "+error.message);$("messageInput").value=content;}
+ else status("");
 }
 
-$("messageInput").addEventListener("keydown",e=>{
- if(e.key==="Enter")sendMessage();
-});
+$("messageInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendMessage();});
 
 async function backRooms(){
- if(channel){
-  await db.removeChannel(channel);
-  channel=null;
- }
- room=null;
- showScreen("dashboard");
+ if(channel){await db.removeChannel(channel);channel=null;}
+ room=null;showScreen("dashboard");
 }
 
 /* LOSOWY CZAT */
 
-function stopSearchTimer(){
- if(searchTimer){
-  clearInterval(searchTimer);
-  searchTimer=null;
- }
-}
-
-function stopMatchTimer(){
- if(matchTimer){
-  clearInterval(matchTimer);
-  matchTimer=null;
- }
-}
+function stopSearchTimer(){if(searchTimer){clearInterval(searchTimer);searchTimer=null;}}
+function stopMatchTimer(){if(matchTimer){clearInterval(matchTimer);matchTimer=null;}}
 
 async function startRandomChat(){
- if(!user||!db)return;
- if(currentMatchId)return;
-
- stopSearchTimer();
- stopMatchTimer();
-
- $("randomStartButton")?.setAttribute("disabled","true");
+ if(!user||!db||currentMatchId)return;
+ stopSearchTimer();stopMatchTimer();
  $("waitingText").textContent="Szukam rozmówcy...";
  $("randomWaiting").classList.remove("hidden");
  $("randomChat").classList.add("hidden");
  $("randomCancelButton").classList.remove("hidden");
-
  await checkRandomMatch();
-
- if(!currentMatchId){
-  searchTimer=setInterval(checkRandomMatch,3000);
- }
+ if(!currentMatchId)searchTimer=setInterval(checkRandomMatch,3000);
 }
 
 async function checkRandomMatch(){
  if(searchBusy||currentMatchId||!user)return;
  searchBusy=true;
-
  try{
-  // Najpierw sprawdź, czy użytkownik ma już aktywne dopasowanie.
   const {data:activeData,error:activeError}=await db.rpc("get_active_random_match");
   if(activeError)throw activeError;
-
   const active=Array.isArray(activeData)?activeData[0]:activeData;
-
   if(active?.match_id){
-   stopSearchTimer();
-   await openRandomMatch(active.match_id,active.partner_id);
-   return;
+   stopSearchTimer();await openRandomMatch(active.match_id,active.partner_id);return;
   }
-
-  // Jeśli nie ma dopasowania, dołącz do kolejki.
   const {data,error}=await db.rpc("find_random_match");
   if(error)throw error;
-
   const result=Array.isArray(data)?data[0]:data;
-
   if(result?.result==="matched"&&result.match_id){
-   stopSearchTimer();
-   await openRandomMatch(result.match_id,result.partner_id);
-  }else{
-   $("waitingText").textContent="Szukam rozmówcy...";
-  }
-
+   stopSearchTimer();await openRandomMatch(result.match_id,result.partner_id);
+  }else $("waitingText").textContent="Szukam rozmówcy...";
  }catch(e){
-  stopSearchTimer();
-  $("randomWaiting").classList.add("hidden");
+  stopSearchTimer();$("randomWaiting").classList.add("hidden");
   $("randomCancelButton").classList.add("hidden");
   status("Błąd wyszukiwania: "+e.message);
- }finally{
-  searchBusy=false;
- }
+ }finally{searchBusy=false;}
 }
 
 async function openRandomMatch(matchId,partnerId){
  if(!matchId||!partnerId||!user)return;
-
- stopSearchTimer();
- currentMatchId=matchId;
-
+ stopSearchTimer();currentMatchId=matchId;
  try{
   $("randomWaiting").classList.add("hidden");
   $("randomChat").classList.remove("hidden");
   $("randomMessages").innerHTML="";
   $("randomPartner").textContent="Ładowanie rozmówcy...";
-
-  const {data:partner,error:partnerError}=await db
-   .from("profiles")
-   .select("nickname")
-   .eq("id",partnerId)
-   .maybeSingle();
-
+  const {data:partner,error:partnerError}=await db.from("profiles")
+   .select("nickname").eq("id",partnerId).maybeSingle();
   if(partnerError)throw partnerError;
-
   $("randomPartner").textContent=partner?.nickname||"Anonimowy rozmówca";
-
   await loadRandomMessages();
-
   if(randomChannel)await db.removeChannel(randomChannel);
-
   randomChannel=db.channel("random-"+matchId+"-"+user.id)
-   .on("postgres_changes",{
-    event:"INSERT",
-    schema:"public",
-    table:"random_messages",
-    filter:"match_id=eq."+matchId
-   },payload=>{
-    if(payload.new.user_id!==user.id){
-     addRandomMessage(payload.new);
-    }
-   })
-   .subscribe();
-
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"random_messages",filter:"match_id=eq."+matchId},payload=>{
+    if(payload.new.user_id!==user.id)addRandomMessage(payload.new);
+   }).subscribe();
   startMatchMonitor();
-
  }catch(e){
   status("Błąd otwierania rozmowy: "+e.message);
   currentMatchId=null;
@@ -603,179 +634,97 @@ async function openRandomMatch(matchId,partnerId){
 
 async function loadRandomMessages(){
  $("randomMessages").innerHTML="Ładowanie...";
-
- const {data,error}=await db
-  .from("random_messages")
+ const {data,error}=await db.from("random_messages")
   .select("id,match_id,user_id,content,created_at")
-  .eq("match_id",currentMatchId)
-  .order("created_at",{ascending:true})
-  .limit(100);
-
+  .eq("match_id",currentMatchId).order("created_at",{ascending:true}).limit(100);
  if(error)throw error;
-
  $("randomMessages").innerHTML="";
  for(const m of data||[])await addRandomMessage(m);
 }
 
 async function addRandomMessage(m){
- const el=document.createElement("div");
- el.className="msg";
-
+ const el=document.createElement("div");el.className="msg";
  let author="Rozmówca";
-
- if(m.user_id===user.id){
-  author=nick;
- }else{
-  const {data}=await db
-   .from("profiles")
-   .select("nickname")
-   .eq("id",m.user_id)
-   .maybeSingle();
-
+ if(m.user_id===user.id)author=nick;
+ else{
+  const {data}=await db.from("profiles").select("nickname").eq("id",m.user_id).maybeSingle();
   if(data?.nickname)author=data.nickname;
  }
-
- const b=document.createElement("b");
- b.textContent=author+": ";
-
- const span=document.createElement("span");
- span.textContent=m.content;
-
- el.append(b,span);
- $("randomMessages").appendChild(el);
+ const b=document.createElement("b");b.textContent=author+": ";
+ const span=document.createElement("span");span.textContent=m.content;
+ el.append(b,span);$("randomMessages").appendChild(el);
  $("randomMessages").scrollTop=$("randomMessages").scrollHeight;
 }
 
 async function sendRandomMessage(){
  const content=$("randomMessageInput").value.trim();
-
  if(!content||!currentMatchId||!user)return;
-
  $("randomMessageInput").value="";
-
- const {error}=await db
-  .from("random_messages")
-  .insert({
-   match_id:currentMatchId,
-   user_id:user.id,
-   content:content
-  });
-
- if(error){
-  status("Błąd wysyłania: "+error.message);
-  $("randomMessageInput").value=content;
- }
+ const {error}=await db.from("random_messages").insert({match_id:currentMatchId,user_id:user.id,content});
+ if(error){status("Błąd wysyłania: "+error.message);$("randomMessageInput").value=content;}
 }
 
-$("randomMessageInput").addEventListener("keydown",e=>{
- if(e.key==="Enter")sendRandomMessage();
-});
+$("randomMessageInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendRandomMessage();});
 
 function startMatchMonitor(){
  stopMatchTimer();
-
  matchTimer=setInterval(async()=>{
   if(!currentMatchId||monitorBusy)return;
-
   monitorBusy=true;
-
   try{
-   const {data,error}=await db
-    .from("random_matches")
-    .select("ended_at")
-    .eq("id",currentMatchId)
-    .maybeSingle();
-
+   const {data,error}=await db.from("random_matches")
+    .select("ended_at").eq("id",currentMatchId).maybeSingle();
    if(error)throw error;
-
-   if(!data||data.ended_at){
-    await finishRandomChatLocally("Rozmowa została zakończona.");
-   }
-  }catch(e){
-   console.error("Monitor rozmowy:",e.message);
-  }finally{
-   monitorBusy=false;
-  }
+   if(!data||data.ended_at)await finishRandomChatLocally("Rozmowa została zakończona.");
+  }catch(e){console.error("Monitor rozmowy:",e.message);}
+  finally{monitorBusy=false;}
  },2500);
 }
 
 async function cancelRandomSearch(){
  stopSearchTimer();
-
  try{
   const {error}=await db.rpc("leave_random_queue");
   if(error)throw error;
-
   $("randomWaiting").classList.add("hidden");
   $("randomCancelButton").classList.add("hidden");
   $("dashboard").classList.remove("hidden");
   status("Wyszukiwanie anulowane.");
- }catch(e){
-  status("Błąd anulowania: "+e.message);
- }
+ }catch(e){status("Błąd anulowania: "+e.message);}
 }
 
 async function finishRandomChatLocally(message){
- stopSearchTimer();
- stopMatchTimer();
-
- if(randomChannel){
-  await db.removeChannel(randomChannel);
-  randomChannel=null;
- }
-
+ stopSearchTimer();stopMatchTimer();
+ if(randomChannel){await db.removeChannel(randomChannel);randomChannel=null;}
  currentMatchId=null;
  $("randomChat").classList.add("hidden");
  $("dashboard").classList.remove("hidden");
-
  if(message)status(message);
 }
 
 async function endRandomChat(){
  if(!currentMatchId)return;
-
  const matchId=currentMatchId;
-
  try{
-  const {error}=await db.rpc("end_random_match",{
-   p_match_id:matchId
-  });
-
+  const {error}=await db.rpc("end_random_match",{p_match_id:matchId});
   if(error)throw error;
-
   await finishRandomChatLocally("Rozmowa zakończona.");
- }catch(e){
-  status("Nie udało się zakończyć rozmowy: "+e.message);
- }
+ }catch(e){status("Nie udało się zakończyć rozmowy: "+e.message);}
 }
 
 /* WYLOGOWANIE I URUCHOMIENIE */
 
 async function logout(){
- stopSearchTimer();
- stopMatchTimer();
-
- if(channel){
-  await db.removeChannel(channel);
-  channel=null;
- }
-
- if(randomChannel){
-  await db.removeChannel(randomChannel);
-  randomChannel=null;
- }
-
+ stopSearchTimer();stopMatchTimer();
+ if(channel){await db.removeChannel(channel);channel=null;}
+ if(randomChannel){await db.removeChannel(randomChannel);randomChannel=null;}
  if(currentMatchId){
   await db.rpc("end_random_match",{p_match_id:currentMatchId});
   currentMatchId=null;
  }
-
  await db.rpc("leave_random_queue");
  await db.auth.signOut();
-
- user=null;
- room=null;
- nick="";
+ user=null;room=null;nick="";
  showScreen("home");
 }
 
@@ -785,18 +734,11 @@ async function startApp(){
    status("Nie załadowała się biblioteka Supabase. Sprawdź internet i odśwież stronę.");
    return;
   }
-
   db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-
   const {data,error}=await db.auth.getSession();
   if(error)throw error;
-
-  if(data.session){
-   await enterApp(data.session.user,false);
-  }
- }catch(e){
-  status("Błąd uruchamiania: "+e.message);
- }
+  if(data.session)await enterApp(data.session.user,false);
+ }catch(e){status("Błąd uruchamiania: "+e.message);}
 }
 
 startApp();
