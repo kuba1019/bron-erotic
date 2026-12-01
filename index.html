@@ -110,7 +110,7 @@ footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 <h2 id="roomTitle">Pokój</h2>
 <div id="messages"></div>
 <input id="messageInput" maxlength="2000" placeholder="Napisz wiadomość...">
-<button onclick="sendMessage()">WYŚLIJ</button>
+<button id="sendButton" onclick="sendMessage()">WYŚLIJ</button>
 <button class="secondary" onclick="backRooms()">WRÓĆ DO POKOI</button>
 </div>
 </section>
@@ -127,6 +127,8 @@ let user=null;
 let room=null;
 let channel=null;
 let nick="";
+let messageIds=new Set();
+let realtimeReady=false;
 
 const $=id=>document.getElementById(id);
 
@@ -264,7 +266,6 @@ async function enterApp(u){
   const declaredNick=safeNick(u.user_metadata?.nickname);
   nick=profile.nickname||declaredNick||"Użytkownik";
 
-  // Zapis deklaracji wieku w profilu.
   const {error:updateError}=await db
    .from("profiles")
    .update({age_confirmed:true})
@@ -322,6 +323,14 @@ async function openRoom(r){
  status("Dołączanie do pokoju...");
 
  try{
+  if(channel){
+   await db.removeChannel(channel);
+   channel=null;
+  }
+
+  realtimeReady=false;
+  messageIds.clear();
+
   const {data:member,error:memberError}=await db
    .from("room_members")
    .select("room_id")
@@ -340,21 +349,42 @@ async function openRoom(r){
   }
 
   $("roomTitle").textContent=r.name;
+  $("messages").innerHTML="";
   showScreen("chat");
-  await loadMessages();
 
-  if(channel)await db.removeChannel(channel);
-
-  channel=db.channel("room-"+r.id)
+  // Najpierw uruchamiamy nasłuchiwanie wiadomości.
+  channel=db.channel("room-"+r.id+"-"+user.id)
    .on("postgres_changes",{
     event:"INSERT",
     schema:"public",
     table:"messages",
     filter:"room_id=eq."+r.id
    },payload=>{
-    if(payload.new.user_id!==user.id)addMessage(payload.new);
+    if(!room||room.id!==r.id)return;
+    addMessage(payload.new);
    })
-   .subscribe();
+   .subscribe((state,error)=>{
+    if(state==="SUBSCRIBED"){
+     realtimeReady=true;
+     status("Połączono z czatem na żywo.");
+     setTimeout(()=>{
+      if(realtimeReady)status("");
+     },2500);
+    }
+
+    if(state==="CHANNEL_ERROR"||state==="TIMED_OUT"){
+     realtimeReady=false;
+     status("Problem z połączeniem na żywo. Spróbuj ponownie wejść do pokoju.");
+     if(error)console.error("Realtime:",error);
+    }
+
+    if(state==="CLOSED"){
+     realtimeReady=false;
+    }
+   });
+
+  // Dopiero po uruchomieniu nasłuchiwania pobieramy historię.
+  await loadMessages();
 
  }catch(e){
   status("Nie udało się wejść do pokoju: "+e.message);
@@ -362,12 +392,16 @@ async function openRoom(r){
 }
 
 async function loadMessages(){
+ if(!room)return;
+
  $("messages").innerHTML="Ładowanie...";
+
+ const currentRoomId=room.id;
 
  const {data,error}=await db
   .from("messages")
   .select("id,user_id,content,created_at")
-  .eq("room_id",room.id)
+  .eq("room_id",currentRoomId)
   .order("created_at",{ascending:true})
   .limit(100);
 
@@ -376,11 +410,21 @@ async function loadMessages(){
   return;
  }
 
+ if(!room||room.id!==currentRoomId)return;
+
  $("messages").innerHTML="";
- for(const m of data||[])await addMessage(m);
+
+ for(const m of data||[]){
+  await addMessage(m);
+ }
 }
 
 async function addMessage(m){
+ if(!m||!m.id||messageIds.has(m.id))return;
+ if(!room||!user)return;
+
+ messageIds.add(m.id);
+
  const el=document.createElement("div");
  el.className="msg";
 
@@ -413,26 +457,41 @@ async function sendMessage(){
  const content=$("messageInput").value.trim();
  if(!content||!room||!user)return;
 
+ const button=$("sendButton");
+ button.disabled=true;
  $("messageInput").value="";
 
- const {error}=await db
-  .from("messages")
-  .insert({
-   room_id:room.id,
-   user_id:user.id,
-   content:content
-  });
+ try{
+  const {error}=await db
+   .from("messages")
+   .insert({
+    room_id:room.id,
+    user_id:user.id,
+    content:content
+   });
 
- if(error){
-  status("Błąd wysyłania: "+error.message);
-  $("messageInput").value=content;
- }else{
+  if(error)throw error;
+
+  // Wiadomość pojawi się przez Realtime.
+  // Jeśli połączenie nie działa, pobieramy ją ponownie z bazy.
+  if(!realtimeReady){
+   await loadMessages();
+  }
+
   status("");
+ }catch(e){
+  status("Błąd wysyłania: "+e.message);
+  $("messageInput").value=content;
+ }finally{
+  button.disabled=false;
  }
 }
 
 $("messageInput").addEventListener("keydown",e=>{
- if(e.key==="Enter")sendMessage();
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendMessage();
+ }
 });
 
 async function backRooms(){
@@ -440,6 +499,9 @@ async function backRooms(){
   await db.removeChannel(channel);
   channel=null;
  }
+
+ realtimeReady=false;
+ messageIds.clear();
  room=null;
  showScreen("dashboard");
 }
@@ -449,6 +511,9 @@ async function logout(){
   await db.removeChannel(channel);
   channel=null;
  }
+
+ realtimeReady=false;
+ messageIds.clear();
 
  await db.auth.signOut();
  user=null;
