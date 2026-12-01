@@ -10,46 +10,60 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090711;color:white;font-family:Arial,sans-serif}
-.app{max-width:480px;min-height:100vh;margin:auto;padding:20px;background:radial-gradient(ellipse at top,#29104a,#090711 65%)}
+.app{width:100%;max-width:480px;min-height:100vh;margin:auto;padding:20px;background:radial-gradient(ellipse at top,#29104a,#090711 65%)}
 .logo{text-align:center;padding:25px 0}
-.logo h1{font-size:32px;letter-spacing:3px;color:#d5a4ff;text-shadow:0 0 20px #a34bff}
+.logo h1{font-size:32px;letter-spacing:3px;color:#d5a4ff;text-shadow:0 0 20px #a34bff;margin:15px 0}
 .logo p,.small{color:#aaa;font-size:12px}
 .card{background:#171323;border:1px solid #55327a;border-radius:16px;padding:18px;margin-bottom:15px}
 h2{font-size:21px}
 p{color:#bcb5c9;line-height:1.5}
-input{width:100%;padding:14px;margin:7px 0;border:1px solid #514064;border-radius:10px;background:#0d0a15;color:white;font-size:15px}
-button{width:100%;padding:14px;border:0;border-radius:10px;background:linear-gradient(100deg,#8536d4,#bd54f4);color:white;font-size:15px;font-weight:bold;margin:7px 0}
+input:not([type=checkbox]){width:100%;padding:14px;margin:7px 0;border:1px solid #514064;border-radius:10px;background:#0d0a15;color:white;font-size:15px}
+button{width:100%;padding:14px;border:0;border-radius:10px;background:linear-gradient(100deg,#8536d4,#bd54f4);color:white;font-size:15px;font-weight:bold;margin:7px 0;cursor:pointer}
 button.secondary{background:#282035;border:1px solid #67438a}
+button:disabled{opacity:.5}
 .hidden{display:none!important}
 .option{background:#21182f;border:1px solid #583b76;padding:15px;border-radius:12px;margin:10px 0;cursor:pointer}
 .option b{color:#e0baff}
-#status{color:#d5a4ff;text-align:center;font-size:13px;min-height:22px}
+#status{color:#d5a4ff;text-align:center;font-size:13px;min-height:22px;overflow-wrap:anywhere}
 #messages{height:300px;overflow:auto;background:#0d0a15;padding:10px;border-radius:10px}
 .msg{background:#21182f;border-radius:9px;padding:10px;margin:7px 0;overflow-wrap:anywhere}
+.age{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5;color:#ddd;margin:12px 0}
+.age input{margin-top:3px}
+footer{text-align:center;color:#756b83;font-size:11px;padding:20px}
 </style>
 </head>
 <body>
 <div class="app">
-<div class="logo"><h1>BRON EROTIC</h1><p>ANONYMOUS SOCIAL EXPERIENCE · 18+</p></div>
+
+<div class="logo">
+<h1>BRON EROTIC</h1>
+<p>ANONYMOUS SOCIAL EXPERIENCE · 18+</p>
+</div>
+
 <div id="status"></div>
 
 <section id="home">
 <div class="card">
 <h2>Witaj w BRON EROTIC</h2>
 <p>Rozmowy, poznawanie ludzi i wirtualne postacie AI.</p>
-<label><input type="checkbox" id="adult" style="width:auto"> Potwierdzam, że mam ukończone 18 lat.</label>
-<button onclick="show('guest')">WEJDŹ ANONIMOWO</button>
-<button class="secondary" onclick="show('login')">ZALOGUJ SIĘ</button>
-<button class="secondary" onclick="show('register')">UTWÓRZ KONTO</button>
+<label class="age">
+<input type="checkbox" id="adult">
+<span>Potwierdzam, że mam ukończone 18 lat.</span>
+</label>
+<button onclick="goGuest()">WEJDŹ ANONIMOWO</button>
+<button class="secondary" onclick="showScreen('login')">ZALOGUJ SIĘ</button>
+<button class="secondary" onclick="showScreen('register')">UTWÓRZ KONTO</button>
 </div>
+<p class="small" style="text-align:center">18+ · BRON EROTIC</p>
 </section>
 
 <section id="guest" class="hidden">
 <div class="card">
 <h2>Wejście jako gość</h2>
+<p>Wybierz swój pseudonim.</p>
 <input id="guestNick" maxlength="24" placeholder="Twój nick">
-<button onclick="enterGuest()">WEJDŹ</button>
-<button class="secondary" onclick="show('home')">WRÓĆ</button>
+<button id="guestButton" onclick="enterGuest()">WEJDŹ DO APLIKACJI</button>
+<button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
 </div>
 </section>
 
@@ -58,8 +72,12 @@ button.secondary{background:#282035;border:1px solid #67438a}
 <h2>Logowanie</h2>
 <input id="loginEmail" type="email" placeholder="E-mail">
 <input id="loginPassword" type="password" placeholder="Hasło">
+<label class="age">
+<input type="checkbox" id="adultLogin">
+<span>Potwierdzam, że mam ukończone 18 lat.</span>
+</label>
 <button onclick="login()">ZALOGUJ</button>
-<button class="secondary" onclick="show('home')">WRÓĆ</button>
+<button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
 </div>
 </section>
 
@@ -69,8 +87,12 @@ button.secondary{background:#282035;border:1px solid #67438a}
 <input id="regNick" maxlength="24" placeholder="Nick">
 <input id="regEmail" type="email" placeholder="E-mail">
 <input id="regPassword" type="password" placeholder="Hasło – minimum 6 znaków">
+<label class="age">
+<input type="checkbox" id="adultRegister">
+<span>Potwierdzam, że mam ukończone 18 lat.</span>
+</label>
 <button onclick="register()">UTWÓRZ KONTO</button>
-<button class="secondary" onclick="show('home')">WRÓĆ</button>
+<button class="secondary" onclick="showScreen('home')">WRÓĆ</button>
 </div>
 </section>
 
@@ -92,108 +114,268 @@ button.secondary{background:#282035;border:1px solid #67438a}
 <button class="secondary" onclick="backRooms()">WRÓĆ DO POKOI</button>
 </div>
 </section>
+
+<footer>BRON EROTIC © 2026</footer>
 </div>
 
 <script>
-const URL="https://hnhfqlbvndyrbdxnwtdu.supabase.co";
-const KEY="sb_publishable_vDRCZ4527ohdfaiwwEYJAg_a_9jxzz5";
-const db=window.supabase.createClient(URL,KEY);
-const $=id=>document.getElementById(id);
-let user=null,room=null,channel=null,nick="";
+const SUPABASE_URL="https://hnhfqlbvndyrbdxnwtdu.supabase.co";
+const SUPABASE_KEY="sb_publishable_vDRCZ4527ohdfaiwwEYJAg_a_9jxzz5";
 
-function status(t){$("status").textContent=t||""}
-function show(id){
- document.querySelectorAll("section").forEach(s=>s.classList.add("hidden"));
- $(id).classList.remove("hidden");
- status("");
+let db=null;
+let user=null;
+let room=null;
+let channel=null;
+let nick="";
+
+const $=id=>document.getElementById(id);
+
+function status(message){
+ $("status").textContent=message||"";
 }
-function safeNick(s){return String(s||"").trim().replace(/[<>]/g,"").slice(0,24)}
-function checkAge(){
- if(!$("adult").checked){status("Potwierdź ukończenie 18 lat.");return false}
+
+function showScreen(id){
+ document.querySelectorAll("section").forEach(s=>s.classList.add("hidden"));
+ const target=$(id);
+ if(target)target.classList.remove("hidden");
+ status("");
+ window.scrollTo(0,0);
+}
+
+function safeNick(value){
+ return String(value||"").trim().replace(/[<>]/g,"").slice(0,24);
+}
+
+function ageAccepted(id){
+ if(!$(id).checked){
+  status("Musisz potwierdzić ukończenie 18 lat.");
+  return false;
+ }
+ return true;
+}
+
+function goGuest(){
+ if(!ageAccepted("adult"))return;
+ showScreen("guest");
+}
+
+function checkDatabase(){
+ if(!db){
+  status("Nie udało się połączyć z biblioteką Supabase. Odśwież stronę.");
+  return false;
+ }
  return true;
 }
 
 async function enterGuest(){
- if(!checkAge())return;
+ if(!checkDatabase())return;
+
  nick=safeNick($("guestNick").value);
- if(nick.length<2){status("Nick musi mieć minimum 2 znaki.");return}
- status("Łączenie...");
- const {data,error}=await db.auth.signInAnonymously({options:{data:{nickname:nick}}});
- if(error){status("Błąd: "+error.message);return}
- await enterApp(data.user);
+ if(nick.length<2){
+  status("Nick musi mieć minimum 2 znaki.");
+  return;
+ }
+
+ $("guestButton").disabled=true;
+ status("Łączenie z serwerem...");
+
+ try{
+  const {data,error}=await db.auth.signInAnonymously({
+   options:{data:{nickname:nick}}
+  });
+
+  if(error)throw error;
+  await enterApp(data.user);
+ }catch(e){
+  status("Błąd wejścia: "+e.message);
+ }finally{
+  $("guestButton").disabled=false;
+ }
 }
 
 async function register(){
- if(!checkAge())return;
+ if(!checkDatabase()||!ageAccepted("adultRegister"))return;
+
  nick=safeNick($("regNick").value);
  const email=$("regEmail").value.trim();
  const password=$("regPassword").value;
- if(nick.length<2||!email||password.length<6){status("Sprawdź dane rejestracji.");return}
+
+ if(nick.length<2||!email||password.length<6){
+  status("Uzupełnij dane. Hasło musi mieć minimum 6 znaków.");
+  return;
+ }
+
  status("Tworzenie konta...");
- const {data,error}=await db.auth.signUp({email,password,options:{data:{nickname:nick}}});
- if(error){status("Błąd: "+error.message);return}
- if(data.session)await enterApp(data.user);
- else status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
+
+ try{
+  const {data,error}=await db.auth.signUp({
+   email,
+   password,
+   options:{data:{nickname:nick}}
+  });
+
+  if(error)throw error;
+
+  if(data.session){
+   await enterApp(data.user);
+  }else{
+   status("Konto utworzone. Potwierdź e-mail, a następnie się zaloguj.");
+  }
+ }catch(e){
+  status("Błąd rejestracji: "+e.message);
+ }
 }
 
 async function login(){
- const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
- if(!email||!password){status("Wpisz e-mail i hasło.");return}
+ if(!checkDatabase()||!ageAccepted("adultLogin"))return;
+
+ const email=$("loginEmail").value.trim();
+ const password=$("loginPassword").value;
+
+ if(!email||!password){
+  status("Wpisz e-mail i hasło.");
+  return;
+ }
+
  status("Logowanie...");
- const {data,error}=await db.auth.signInWithPassword({email,password});
- if(error){status("Błąd: "+error.message);return}
- await enterApp(data.user);
+
+ try{
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  await enterApp(data.user);
+ }catch(e){
+  status("Błąd logowania: "+e.message);
+ }
 }
 
 async function enterApp(u){
  user=u;
- const {data,error}=await db.from("profiles").select("nickname").eq("id",u.id).maybeSingle();
- if(error||!data){status("Błąd profilu: "+(error?.message||"brak profilu"));return}
- nick=data.nickname||u.user_metadata?.nickname||"Użytkownik";
- $("welcome").textContent="Witaj, "+nick+"!";
- show("dashboard");
- await loadRooms();
+
+ try{
+  const {data:profile,error}=await db
+   .from("profiles")
+   .select("nickname")
+   .eq("id",u.id)
+   .maybeSingle();
+
+  if(error)throw error;
+  if(!profile)throw new Error("Nie znaleziono profilu użytkownika.");
+
+  const declaredNick=safeNick(u.user_metadata?.nickname);
+  nick=profile.nickname||declaredNick||"Użytkownik";
+
+  // Zapis deklaracji wieku w profilu.
+  const {error:updateError}=await db
+   .from("profiles")
+   .update({age_confirmed:true})
+   .eq("id",u.id);
+
+  if(updateError)throw updateError;
+
+  $("welcome").textContent="Witaj, "+nick+"!";
+  showScreen("dashboard");
+  await loadRooms();
+
+ }catch(e){
+  status("Błąd profilu: "+e.message);
+ }
 }
 
 async function loadRooms(){
- $("rooms").textContent="Ładowanie...";
- const {data,error}=await db.from("rooms").select("id,name,description").order("id");
- if(error){$("rooms").textContent="Błąd pokoi: "+error.message;return}
+ $("rooms").textContent="Ładowanie pokoi...";
+
+ const {data,error}=await db
+  .from("rooms")
+  .select("id,name,description")
+  .order("id");
+
+ if(error){
+  $("rooms").textContent="Błąd pobierania pokoi: "+error.message;
+  return;
+ }
+
  $("rooms").innerHTML="";
- (data||[]).forEach(r=>{
+
+ if(!data||data.length===0){
+  $("rooms").textContent="Nie znaleziono pokoi.";
+  return;
+ }
+
+ data.forEach(r=>{
   const el=document.createElement("div");
   el.className="option";
+
   const title=document.createElement("b");
   title.textContent=r.name;
+
   const desc=document.createElement("p");
   desc.textContent=r.description||"Pokój rozmów";
+
   el.append(title,desc);
   el.onclick=()=>openRoom(r);
-  $("rooms").append(el);
+  $("rooms").appendChild(el);
  });
- if(!data?.length)$("rooms").textContent="Brak pokoi.";
 }
 
 async function openRoom(r){
  room=r;
  status("Dołączanie do pokoju...");
- const {data:member,error:memberError}=await db.from("room_members").select("room_id").eq("room_id",r.id).eq("user_id",user.id).maybeSingle();
- if(memberError){status("Błąd: "+memberError.message);return}
- if(!member){
-  const {error}=await db.from("room_members").insert({room_id:r.id,user_id:user.id});
-  if(error){status("Nie udało się dołączyć: "+error.message);return}
+
+ try{
+  const {data:member,error:memberError}=await db
+   .from("room_members")
+   .select("room_id")
+   .eq("room_id",r.id)
+   .eq("user_id",user.id)
+   .maybeSingle();
+
+  if(memberError)throw memberError;
+
+  if(!member){
+   const {error}=await db
+    .from("room_members")
+    .insert({room_id:r.id,user_id:user.id});
+
+   if(error)throw error;
+  }
+
+  $("roomTitle").textContent=r.name;
+  showScreen("chat");
+  await loadMessages();
+
+  if(channel)await db.removeChannel(channel);
+
+  channel=db.channel("room-"+r.id)
+   .on("postgres_changes",{
+    event:"INSERT",
+    schema:"public",
+    table:"messages",
+    filter:"room_id=eq."+r.id
+   },payload=>{
+    if(payload.new.user_id!==user.id)addMessage(payload.new);
+   })
+   .subscribe();
+
+ }catch(e){
+  status("Nie udało się wejść do pokoju: "+e.message);
  }
- $("roomTitle").textContent=r.name;
- show("chat");
- await loadMessages();
- if(channel)await db.removeChannel(channel);
- channel=db.channel("room-"+r.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"room_id=eq."+r.id},payload=>addMessage(payload.new)).subscribe();
 }
 
 async function loadMessages(){
  $("messages").innerHTML="Ładowanie...";
- const {data,error}=await db.from("messages").select("id,user_id,content,created_at").eq("room_id",room.id).order("created_at",{ascending:true}).limit(100);
- if(error){$("messages").textContent="Błąd wiadomości: "+error.message;return}
+
+ const {data,error}=await db
+  .from("messages")
+  .select("id,user_id,content,created_at")
+  .eq("room_id",room.id)
+  .order("created_at",{ascending:true})
+  .limit(100);
+
+ if(error){
+  $("messages").textContent="Błąd wiadomości: "+error.message;
+  return;
+ }
+
  $("messages").innerHTML="";
  for(const m of data||[])await addMessage(m);
 }
@@ -201,40 +383,101 @@ async function loadMessages(){
 async function addMessage(m){
  const el=document.createElement("div");
  el.className="msg";
+
  let author="Użytkownik";
- if(m.user_id===user.id)author=nick;
- else{
-  const {data}=await db.from("profiles").select("nickname").eq("id",m.user_id).maybeSingle();
+
+ if(m.user_id===user.id){
+  author=nick;
+ }else{
+  const {data}=await db
+   .from("profiles")
+   .select("nickname")
+   .eq("id",m.user_id)
+   .maybeSingle();
+
   if(data?.nickname)author=data.nickname;
  }
- const b=document.createElement("b");b.textContent=author+": ";
- const span=document.createElement("span");span.textContent=m.content;
- el.append(b,span);$("messages").append(el);
+
+ const b=document.createElement("b");
+ b.textContent=author+": ";
+
+ const span=document.createElement("span");
+ span.textContent=m.content;
+
+ el.append(b,span);
+ $("messages").appendChild(el);
  $("messages").scrollTop=$("messages").scrollHeight;
 }
 
 async function sendMessage(){
  const content=$("messageInput").value.trim();
- if(!content||!room)return;
+ if(!content||!room||!user)return;
+
  $("messageInput").value="";
- const {error}=await db.from("messages").insert({room_id:room.id,user_id:user.id,content});
- if(error){status("Błąd wysyłania: "+error.message);$("messageInput").value=content}
- else status("");
+
+ const {error}=await db
+  .from("messages")
+  .insert({
+   room_id:room.id,
+   user_id:user.id,
+   content:content
+  });
+
+ if(error){
+  status("Błąd wysyłania: "+error.message);
+  $("messageInput").value=content;
+ }else{
+  status("");
+ }
 }
-$("messageInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendMessage()});
+
+$("messageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendMessage();
+});
 
 async function backRooms(){
- if(channel){await db.removeChannel(channel);channel=null}
- room=null;show("dashboard");
+ if(channel){
+  await db.removeChannel(channel);
+  channel=null;
+ }
+ room=null;
+ showScreen("dashboard");
 }
+
 async function logout(){
- if(channel){await db.removeChannel(channel);channel=null}
+ if(channel){
+  await db.removeChannel(channel);
+  channel=null;
+ }
+
  await db.auth.signOut();
- user=null;room=null;show("home");
+ user=null;
+ room=null;
+ nick="";
+ showScreen("home");
 }
-db.auth.getSession().then(async({data})=>{
- if(data.session)await enterApp(data.session.user);
-});
+
+async function startApp(){
+ try{
+  if(!window.supabase){
+   status("Nie załadowała się biblioteka Supabase. Sprawdź internet i odśwież stronę.");
+   return;
+  }
+
+  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+  const {data,error}=await db.auth.getSession();
+  if(error)throw error;
+
+  if(data.session){
+   await enterApp(data.session.user);
+  }
+ }catch(e){
+  status("Błąd uruchamiania: "+e.message);
+ }
+}
+
+startApp();
 </script>
 </body>
 </html>
