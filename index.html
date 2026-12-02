@@ -96,7 +96,7 @@ input,textarea,select{background:#30333c;border-color:#444955}
 const SUPABASE_URL="https://hnhfqlbvndyrbdxnwtdu.supabase.co";
 const SUPABASE_KEY="sb_publishable_vDRCZ4527ohdfaiwwEYJAg_a_9jxzz5";
 const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let user=null,profile=null,currentRoom=null,currentMatch=null,currentConversation=null,privatePeer=null,privateTimer=null,roomTimer=null,randomTimer=null,presenceTimer=null,inboxTimer=null,activeTimer=null,notificationTimer=null,lastPrivateCheck=null,soundEnabled=localStorage.getItem("bron_message_sound")!=="off",audioContext=null,randomBusy=false;
+let user=null,profile=null,currentRoom=null,currentMatch=null,currentConversation=null,privatePeer=null,privateTimer=null,roomTimer=null,randomTimer=null,presenceTimer=null,inboxTimer=null,activeTimer=null,notificationTimer=null,lastPrivateCheck=null,lastRoomCheck=null,soundEnabled=localStorage.getItem("bron_message_sound")!=="off",audioContext=null,randomBusy=false,privateNotifBusy=false,roomNotifBusy=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const initials=s=>(s||"?").trim().slice(0,1).toUpperCase();
@@ -170,8 +170,43 @@ async function openMainChat(){
 }
 function closeRoomChat(){clearInterval(roomTimer);roomTimer=null;$("roomChat").classList.add("hidden");$("roomList").classList.remove("hidden");}
 async function loadRooms(){if(!user)return;const {data,error}=await db.from("rooms").select("*").order("name").limit(60);if(error){$("roomList").innerHTML=`<div class="notice">${esc(error.message)}</div>`;return}$("roomList").innerHTML=(data||[]).map(r=>`<div class="listitem" onclick="joinRoom('${r.id}','${esc(r.name||"Pokój")}')"><div class="avatar">#</div><div><strong>${esc(r.name||"Pokój")}</strong><div class="muted">${esc(r.description||"Dołącz do rozmowy")}</div></div></div>`).join("")||'<div class="muted">Brak pokoi w bazie.</div>'}
-async function joinRoom(id,name){currentRoom=id;$("roomTitle").textContent=name;if($("appbarTitle"))$("appbarTitle").textContent=name;$("roomChat").classList.remove("hidden");await db.from("room_members").upsert({room_id:id,user_id:user.id},{onConflict:"room_id,user_id"});await loadRoomMessages();clearInterval(roomTimer);roomTimer=setInterval(loadRoomMessages,4000)}
-async function loadRoomMessages(){if(!currentRoom)return;const {data,error}=await db.from("messages").select("*").eq("room_id",currentRoom).order("created_at").limit(100);if(error)return;const ids=[...new Set((data||[]).map(m=>m.user_id))];const {data:ps}=ids.length?await db.from("profiles").select("id,nickname").in("id",ids):{data:[]};const names=new Map((ps||[]).map(p=>[p.id,p.nickname]));$("roomMessages").innerHTML=(data||[]).map(m=>`<div class="bubble ${m.user_id===user.id?"mine":""}"><b>${esc(names.get(m.user_id)||"Użytkownik")}</b><br>${esc(m.content)}<small>${new Date(m.created_at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</small></div>`).join("");$("roomMessages").scrollTop=$("roomMessages").scrollHeight}
+async function joinRoom(id,name){
+ currentRoom=id;
+ $("roomTitle").textContent=name;
+ if($("appbarTitle"))$("appbarTitle").textContent=name;
+ $("roomChat").classList.remove("hidden");
+ $("roomMessages").innerHTML='<div class="muted">Dołączanie do pokoju…</div>';
+ const {error}=await db.from("room_members").upsert(
+  {room_id:id,user_id:user.id},
+  {onConflict:"room_id,user_id"}
+ );
+ if(error){
+  $("roomMessages").innerHTML=`<div class="notice">Nie udało się dołączyć do pokoju: ${esc(error.message)}</div>`;
+  return;
+ }
+ await loadRoomMessages();
+ clearInterval(roomTimer);
+ roomTimer=setInterval(loadRoomMessages,4000);
+}
+async function loadRoomMessages(){
+ if(!currentRoom)return;
+ const {data,error}=await db.from("messages")
+  .select("*").eq("room_id",currentRoom)
+  .order("created_at").limit(100);
+ if(error){
+  $("roomMessages").innerHTML=`<div class="notice">Nie można pobrać wiadomości: ${esc(error.message)}</div>`;
+  return;
+ }
+ const ids=[...new Set((data||[]).map(m=>m.user_id))];
+ const {data:ps}=ids.length
+  ?await db.from("profiles").select("id,nickname").in("id",ids)
+  :{data:[]};
+ const names=new Map((ps||[]).map(p=>[p.id,p.nickname]));
+ $("roomMessages").innerHTML=(data||[]).map(m=>
+  `<div class="bubble ${m.user_id===user.id?"mine":""}"><b>${esc(names.get(m.user_id)||"Użytkownik")}</b><br>${esc(m.content||"")}<small>${new Date(m.created_at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</small></div>`
+ ).join("")||'<div class="muted">Brak wiadomości. Napisz pierwszą.</div>';
+ $("roomMessages").scrollTop=$("roomMessages").scrollHeight;
+}
 async function sendRoomMessage(){const content=$("roomInput").value.trim();if(!content||!currentRoom)return;const {error}=await db.from("messages").insert({room_id:currentRoom,user_id:user.id,content});if(error)alert(error.message);else{$("roomInput").value="";loadRoomMessages()}}
 async function findRandom(){if(randomBusy||currentMatch)return;randomBusy=true;msg("randomStatus","Szukam rozmówcy…");const {data,error}=await db.rpc("find_random_match");randomBusy=false;if(error)return msg("randomStatus",error.message);if(data?.status==="matched"||data?.match_id){currentMatch=data.match_id;msg("randomStatus","Połączono. Możesz rozpocząć rozmowę.");$("randomChatArea").classList.remove("hidden");await loadRandomMessages();clearInterval(randomTimer);randomTimer=setInterval(loadRandomMessages,3000)}else{msg("randomStatus","Czekam na drugą osobę. Pozostaw tę kartę otwartą.");setTimeout(()=>{if(!currentMatch&&!$("random").classList.contains("hidden"))findRandom()},3500)}}
 async function loadRandomMessages(){if(!currentMatch)return;const {data,error}=await db.from("random_messages").select("*").eq("match_id",currentMatch).order("created_at").limit(100);if(error)return;renderMessages("randomMessages",data)}
@@ -179,146 +214,149 @@ async function sendRandomMessage(){const content=$("randomInput").value.trim();i
 function renderMessages(id,data){$(id).innerHTML=(data||[]).map(m=>`<div class="bubble ${m.user_id===user.id?"mine":""}">${esc(m.content||"")}${m.attachment_path?`<small>Załącznik: ${esc(m.attachment_path)}</small>`:""}<small>${new Date(m.created_at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</small></div>`).join("");$(id).scrollTop=$(id).scrollHeight}
 async function leaveRandom(){if(currentMatch)await db.rpc("end_random_match",{p_match_id:currentMatch});else await db.rpc("leave_random_queue");currentMatch=null;clearInterval(randomTimer);$("randomChatArea").classList.add("hidden");msg("randomStatus","Rozmowa zakończona.")}
 async function openPrivateChat(peerId){const {data:blocked}=await db.from("user_blocks").select("*").or(`and(blocker_id.eq.${user.id},blocked_id.eq.${peerId}),and(blocker_id.eq.${peerId},blocked_id.eq.${user.id})`);if(blocked?.length)return alert("Nie można rozpocząć rozmowy — jedna ze stron zablokowała drugą.");privatePeer=peerId;const {data:peer}=await db.from("profiles").select("nickname").eq("id",peerId).single();$("privateTitle").textContent=peer?.nickname||"Rozmowa prywatna";let {data:conv,error}=await db.from("private_conversations").select("*").or(`and(user1_id.eq.${user.id},user2_id.eq.${peerId}),and(user1_id.eq.${peerId},user2_id.eq.${user.id})`).limit(1).maybeSingle();if(error)return alert(error.message);if(!conv){const {data:newConv,error:e}=await db.from("private_conversations").insert({user1_id:user.id,user2_id:peerId}).select().single();if(e)return alert(e.message);conv=newConv}currentConversation=conv.id;showScreen("inbox");$("privateChat").classList.remove("hidden");await loadPrivateMessages();clearInterval(privateTimer);privateTimer=setInterval(loadPrivateMessages,4000)}
-async function loadPrivateMessages(){if(!currentConversation)return;const {data,error}=await db.from("private_messages").select("*").eq("conversation_id",currentConversation).order("created_at").limit(150);if(error)return;const ids=[...new Set((data||[]).filter(m=>m.sender_id!==user.id).map(m=>m.id))];renderPrivate(data||[]);await db.from("private_message_reads").upsert({conversation_id:currentConversation,user_id:user.id,last_read_at:new Date().toISOString()},{onConflict:"conversation_id,user_id"});loadUnread()}
+async function loadPrivateMessages(){
+ if(!currentConversation)return;
+ const {data,error}=await db.from("private_messages")
+  .select("*").eq("conversation_id",currentConversation)
+  .order("created_at").limit(150);
+ if(error){
+  $("privateMessages").innerHTML=`<div class="notice">Nie można pobrać wiadomości: ${esc(error.message)}</div>`;
+  return;
+ }
+ renderPrivate(data||[]);
+ const {error:readError}=await db.from("private_message_reads").upsert({
+  conversation_id:currentConversation,
+  user_id:user.id,
+  last_read_at:new Date().toISOString()
+ },{onConflict:"conversation_id,user_id"});
+ if(readError)console.warn("Nie udało się zapisać odczytu:",readError.message);
+ loadUnread();
+}
 function renderPrivate(data){$("privateMessages").innerHTML=data.map(m=>`<div class="bubble ${m.sender_id===user.id?"mine":""}">${m.content?esc(m.content):""}${m.attachment_path?`<img class="photo" src="${esc(db.storage.from("private-chat-files").getPublicUrl(m.attachment_path).data.publicUrl)}">`:""}<small>${new Date(m.created_at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</small></div>`).join("");$("privateMessages").scrollTop=$("privateMessages").scrollHeight}
 async function sendPrivateMessage(){const content=$("privateInput").value.trim();if(!content||!currentConversation)return;const {error}=await db.from("private_messages").insert({conversation_id:currentConversation,sender_id:user.id,content});if(error)alert(error.message);else{$("privateInput").value="";loadPrivateMessages()}}
 async function uploadPhoto(ev){const file=ev.target.files[0];if(!file||!currentConversation)return;if(file.size>10*1024*1024)return alert("Maksymalny rozmiar zdjęcia to 10 MB.");const ext=file.name.split(".").pop().toLowerCase();const path=`${user.id}/${Date.now()}.${ext}`;const {error}=await db.storage.from("private-chat-files").upload(path,file,{upsert:false,contentType:file.type});if(error)return alert(error.message);const {error:e}=await db.from("private_messages").insert({conversation_id:currentConversation,sender_id:user.id,content:"",attachment_path:path});if(e)alert(e.message);else loadPrivateMessages();ev.target.value=""}
 function stopPrivateTimer(){clearInterval(privateTimer);privateTimer=null}
 async function loadInbox(){if(!user)return;const {data,error}=await db.from("private_conversations").select("*").or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`).order("created_at",{ascending:false});if(error){$("inboxList").innerHTML=`<div class="notice">${esc(error.message)}</div>`;return}const convs=data||[];if(!convs.length){$("inboxList").innerHTML='<div class="muted">Nie masz jeszcze prywatnych rozmów. Otwórz profil użytkownika i wybierz „Napisz prywatnie”.</div>';return}const ids=convs.map(c=>c.user1_id===user.id?c.user2_id:c.user1_id);const {data:ps}=await db.from("profiles").select("id,nickname,avatar_url").in("id",ids);const map=new Map((ps||[]).map(p=>[p.id,p]));$("inboxList").innerHTML=convs.map(c=>{const id=c.user1_id===user.id?c.user2_id:c.user1_id,p=map.get(id)||{nickname:"Użytkownik"};return `<div class="listitem" onclick="openPrivateChat('${id}')">${avatarHtml(p,"avatar")}<div><strong>${esc(p.nickname)}</strong><div class="muted">Otwórz rozmowę</div></div></div>`}).join("");loadUnread()}
 function toggleMessageSound(){
-  soundEnabled=!soundEnabled;
-  localStorage.setItem("bron_message_sound",soundEnabled?"on":"off");
-  updateSoundButton();
-
-  if(soundEnabled){
-    try{
-      const AC=window.AudioContext||window.webkitAudioContext;
-      if(!AC)return;
-      audioContext=audioContext||new AC();
-
-      audioContext.resume().then(()=>{
-        if(audioContext.state==="running") playMessageTone();
-      }).catch(e=>console.warn("Audio:",e));
-    }catch(e){
-      console.warn("Audio:",e);
-    }
-  }
+ soundEnabled=!soundEnabled;
+ localStorage.setItem("bron_message_sound",soundEnabled?"on":"off");
+ updateSoundButton();
+ if(!soundEnabled)return;
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC){alert("Ta przeglądarka nie obsługuje dźwięku.");return;}
+  audioContext=audioContext||new AC();
+  audioContext.resume().then(()=>{
+   if(audioContext.state==="running")playMessageTone();
+   else alert("Telefon nie odblokował dźwięku. Dotknij przycisku ponownie.");
+  }).catch(()=>alert("Nie udało się uruchomić dźwięku."));
+ }catch(e){alert("Błąd dźwięku: "+e.message);}
 }
-
-function updateSoundButton(){
-  const b=$("soundToggle");
-  if(b)b.textContent=soundEnabled?"🔔 Dźwięk: wł.":"🔕 Dźwięk: wył.";
-}
-
-function playMessageTone(){
-  if(!soundEnabled)return;
-
-  try{
-    const AC=window.AudioContext||window.webkitAudioContext;
-    if(!AC)return;
-
-    audioContext=audioContext||new AC();
-
-    const play=()=>{
-      if(!soundEnabled||audioContext.state!=="running")return;
-
-      const osc=audioContext.createOscillator();
-      const gain=audioContext.createGain();
-
-      osc.type="sine";
-      osc.frequency.setValueAtTime(880,audioContext.currentTime);
-
-      gain.gain.setValueAtTime(0.0001,audioContext.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.15,audioContext.currentTime+0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001,audioContext.currentTime+0.3);
-
-      osc.connect(gain);
-      gain.connect(audioContext.destination);
-      osc.start();
-      osc.stop(audioContext.currentTime+0.31);
-    };
-
-    if(audioContext.state==="suspended"){
-      audioContext.resume().then(play).catch(e=>console.warn("Audio:",e));
-    }else{
-      play();
-    }
-  }catch(e){
-    console.warn("Audio:",e);
-  }
-}
+function updateSoundButton(){const b=$("soundToggle");if(b)b.textContent=soundEnabled?"🔔 Dźwięk: wł.":"🔕 Dźwięk: wył."}
+function playMessageTone(){if(!soundEnabled)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioContext=audioContext||new AC();if(audioContext.state==="suspended")return;const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.12,audioContext.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.22);osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.23)}catch(e){}}
 function showMessageToast(nickname,content,senderId){const wrap=$("beToastWrap");if(!wrap)return;const el=document.createElement("div");el.className="be-toast";const title=document.createElement("strong");title.textContent="Nowa wiadomość od "+nickname;const body=document.createElement("small");body.textContent=(content||"Wysłano zdjęcie").slice(0,110);const close=document.createElement("button");close.type="button";close.textContent="×";close.setAttribute("aria-label","Zamknij");close.onclick=e=>{e.stopPropagation();el.remove()};el.append(close,title,body);el.onclick=()=>{el.remove();openPrivateChat(senderId)};wrap.append(el);setTimeout(()=>el.remove(),8000);playMessageTone()}
- function startMessageNotifications(){
-  clearInterval(notificationTimer);
-  lastPrivateCheck=new Date().toISOString();
-  updateSoundButton();
-
-  notificationTimer=setInterval(()=>{
-    if(user)checkNewPrivateMessages();
-  },5000);
-
-  document.addEventListener("visibilitychange",()=>{
-    if(user&&document.visibilityState==="visible"){
-      checkNewPrivateMessages();
-    }
-  });
+function startMessageNotifications(){
+ clearInterval(notificationTimer);
+ lastPrivateCheck=new Date().toISOString();
+ lastRoomCheck=new Date().toISOString();
+ updateSoundButton();
+ notificationTimer=setInterval(()=>{
+  checkNewPrivateMessages();
+  checkNewRoomMessages();
+ },5000);
 }
-
-let notificationCheckBusy=false;
-
 async function checkNewPrivateMessages(){
-  if(!user||!lastPrivateCheck||notificationCheckBusy)return;
-
-  notificationCheckBusy=true;
-  const since=lastPrivateCheck;
-
-  try{
-    const {data,error}=await db
-      .from("private_messages")
-      .select("id,sender_id,content,attachment_path,created_at,conversation_id")
-      .neq("sender_id",user.id)
-      .gt("created_at",since)
-      .order("created_at",{ascending:true})
-      .limit(50);
-
-    if(error){
-      console.warn("Powiadomienia:",error.message);
-      return;
-    }
-
-    lastPrivateCheck=new Date().toISOString();
-
-    if(!data?.length)return;
-
-    const fresh=data.filter(m=>m.conversation_id!==currentConversation);
-    if(!fresh.length)return;
-
-    const ids=[...new Set(fresh.map(m=>m.sender_id))];
-
-    const {data:profiles}=await db
-      .from("profiles")
-      .select("id,nickname")
-      .in("id",ids);
-
-    const names=new Map(
-      (profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"])
-    );
-
-    fresh.forEach(m=>{
-      showMessageToast(
-        names.get(m.sender_id)||"Użytkownik",
-        m.content||(m.attachment_path?"Wysłano zdjęcie":"Masz nową wiadomość"),
-        m.sender_id
-      );
-    });
-
-  }catch(e){
-    console.warn("Błąd powiadomień:",e);
-  }finally{
-    notificationCheckBusy=false;
-  }
+ if(!user||!lastPrivateCheck||privateNotifBusy)return;
+ privateNotifBusy=true;
+ const since=lastPrivateCheck;
+ try{
+  const {data,error}=await db.from("private_messages")
+   .select("id,sender_id,content,attachment_path,created_at,conversation_id")
+   .neq("sender_id",user.id).gt("created_at",since)
+   .order("created_at",{ascending:true}).limit(20);
+  if(error){console.warn("Powiadomienia prywatne:",error.message);return;}
+  lastPrivateCheck=new Date().toISOString();
+  const fresh=(data||[]).filter(m=>m.conversation_id!==currentConversation);
+  if(!fresh.length)return;
+  const ids=[...new Set(fresh.map(m=>m.sender_id))];
+  const {data:profiles}=await db.from("profiles").select("id,nickname").in("id",ids);
+  const names=new Map((profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"]));
+  fresh.forEach(m=>showMessageToast(
+   names.get(m.sender_id)||"Użytkownik",
+   m.content||(m.attachment_path?"Wysłano zdjęcie":"Masz nową wiadomość"),
+   m.sender_id
+  ));
+ }catch(e){console.warn("Błąd powiadomień prywatnych:",e);}
+ finally{privateNotifBusy=false;}
 }
+async function checkNewRoomMessages(){
+ if(!user||!lastRoomCheck||roomNotifBusy)return;
+ roomNotifBusy=true;
+ const since=lastRoomCheck;
+ try{
+  const {data,error}=await db.from("messages")
+   .select("id,user_id,room_id,content,created_at")
+   .neq("user_id",user.id).gt("created_at",since)
+   .order("created_at",{ascending:true}).limit(20);
+  if(error){console.warn("Powiadomienia pokojów:",error.message);return;}
+  lastRoomCheck=new Date().toISOString();
+  const fresh=(data||[]).filter(m=>m.room_id);
+  if(!fresh.length)return;
+  const roomIds=[...new Set(fresh.map(m=>m.room_id))];
+  const userIds=[...new Set(fresh.map(m=>m.user_id))];
+  const [{data:rooms},{data:profiles}]=await Promise.all([
+   db.from("rooms").select("id,name").in("id",roomIds),
+   db.from("profiles").select("id,nickname").in("id",userIds)
+  ]);
+  const roomNames=new Map((rooms||[]).map(r=>[r.id,r.name||"Pokój"]));
+  const names=new Map((profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"]));
+  fresh.forEach(m=>{
+   if(m.room_id===currentRoom)return;
+   showRoomMessageToast(
+    names.get(m.user_id)||"Użytkownik",
+    roomNames.get(m.room_id)||"Pokój",
+    m.content||"Nowa wiadomość",
+    m.room_id
+   );
+  });
+ }catch(e){console.warn("Błąd powiadomień pokojów:",e);}
+ finally{roomNotifBusy=false;}
+}
+function showRoomMessageToast(nickname,roomName,content,roomId){
+ const wrap=$("beToastWrap");
+ if(!wrap)return;
+ const el=document.createElement("div");
+ el.className="be-toast";
+ const title=document.createElement("strong");
+ title.textContent=nickname+" • "+roomName;
+ const body=document.createElement("small");
+ body.textContent=(content||"Nowa wiadomość").slice(0,110);
+ const close=document.createElement("button");
+ close.type="button";
+ close.textContent="×";
+ close.setAttribute("aria-label","Zamknij");
+ close.onclick=e=>{e.stopPropagation();el.remove();};
+ el.append(close,title,body);
+ el.onclick=async()=>{
+  el.remove();
+  showScreen("rooms");
+  const {data:room,error}=await db.from("rooms").select("id,name").eq("id",roomId).maybeSingle();
+  if(error){alert("Nie można otworzyć pokoju: "+error.message);return;}
+  if(room){
+   $("roomList").classList.add("hidden");
+   await joinRoom(room.id,room.name||"Pokój");
+  }
+ };
+ wrap.append(el);
+ setTimeout(()=>el.remove(),8000);
+ playMessageTone();
+}
+async function loadUnread(){if(!user)return;const {data:convs}=await db.from("private_conversations").select("id").or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);let count=0;for(const c of convs||[]){const {data:read}=await db.from("private_message_reads").select("last_read_at").eq("conversation_id",c.id).eq("user_id",user.id).maybeSingle();let q=db.from("private_messages").select("id",{count:"exact",head:true}).eq("conversation_id",c.id).neq("sender_id",user.id);if(read?.last_read_at)q=q.gt("created_at",read.last_read_at);const {count:n}=await q;count+=n||0}if(count){$("unread").textContent=count;$("unread").classList.remove("hidden")}else hide("unread")}
+async function blockCurrent(){if(!privatePeer)return;if(!confirm("Zablokować tego użytkownika?"))return;const {error}=await db.from("user_blocks").insert({blocker_id:user.id,blocked_id:privatePeer});if(error)alert(error.message);else{alert("Użytkownik został zablokowany.");$("privateChat").classList.add("hidden");privatePeer=null;currentConversation=null;stopPrivateTimer();loadBlocked()}}
+async function loadBlocked(){if(!user)return;const {data,error}=await db.from("user_blocks").select("blocked_id").eq("blocker_id",user.id);if(error){$("blockedList").innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}const ids=(data||[]).map(x=>x.blocked_id);if(!ids.length){$("blockedList").innerHTML='<div class="muted">Brak zablokowanych użytkowników.</div>';return}const {data:ps}=await db.from("profiles").select("id,nickname").in("id",ids);$("blockedList").innerHTML=(ps||[]).map(p=>`<div class="listitem"><strong>${esc(p.nickname)}</strong><button class="secondary" onclick="unblockUser('${p.id}')">Odblokuj</button></div>`).join("")}
+async function unblockUser(id){const {error}=await db.from("user_blocks").delete().eq("blocker_id",user.id).eq("blocked_id",id);if(error)alert(error.message);loadBlocked()}
 
+const ADMIN_EMAIL="jakbronka3@gmail.com";
 async function loadReports(){
   const box=$("reportList");
   if(!user||(user.email||"").toLowerCase()!==ADMIN_EMAIL){box.innerHTML='<div class="notice">Brak dostępu.</div>';return}
