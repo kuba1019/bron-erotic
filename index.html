@@ -248,14 +248,77 @@ function playMessageTone(){
   }
 }
 function showMessageToast(nickname,content,senderId){const wrap=$("beToastWrap");if(!wrap)return;const el=document.createElement("div");el.className="be-toast";const title=document.createElement("strong");title.textContent="Nowa wiadomość od "+nickname;const body=document.createElement("small");body.textContent=(content||"Wysłano zdjęcie").slice(0,110);const close=document.createElement("button");close.type="button";close.textContent="×";close.setAttribute("aria-label","Zamknij");close.onclick=e=>{e.stopPropagation();el.remove()};el.append(close,title,body);el.onclick=()=>{el.remove();openPrivateChat(senderId)};wrap.append(el);setTimeout(()=>el.remove(),8000);playMessageTone()}
-function startMessageNotifications(){clearInterval(notificationTimer);lastPrivateCheck=new Date().toISOString();updateSoundButton();notificationTimer=setInterval(checkNewPrivateMessages,5000)}
-async function checkNewPrivateMessages(){if(!user||!lastPrivateCheck||document.visibilityState==="hidden")return;const since=lastPrivateCheck;lastPrivateCheck=new Date().toISOString();const {data,error}=await db.from("private_messages").select("id,sender_id,content,attachment_path,created_at,conversation_id").neq("sender_id",user.id).gt("created_at",since).order("created_at",{ascending:true}).limit(10);if(error||!data?.length)return;const fresh=data.filter(m=>m.conversation_id!==currentConversation);if(!fresh.length)return;const ids=[...new Set(fresh.map(m=>m.sender_id))];const {data:profiles}=await db.from("profiles").select("id,nickname").in("id",ids);const names=new Map((profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"]));fresh.forEach(m=>showMessageToast(names.get(m.sender_id)||"Użytkownik",m.content|| (m.attachment_path?"Wysłano zdjęcie":"Masz nową wiadomość"),m.sender_id))}
-async function loadUnread(){if(!user)return;const {data:convs}=await db.from("private_conversations").select("id").or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);let count=0;for(const c of convs||[]){const {data:read}=await db.from("private_message_reads").select("last_read_at").eq("conversation_id",c.id).eq("user_id",user.id).maybeSingle();let q=db.from("private_messages").select("id",{count:"exact",head:true}).eq("conversation_id",c.id).neq("sender_id",user.id);if(read?.last_read_at)q=q.gt("created_at",read.last_read_at);const {count:n}=await q;count+=n||0}if(count){$("unread").textContent=count;$("unread").classList.remove("hidden")}else hide("unread")}
-async function blockCurrent(){if(!privatePeer)return;if(!confirm("Zablokować tego użytkownika?"))return;const {error}=await db.from("user_blocks").insert({blocker_id:user.id,blocked_id:privatePeer});if(error)alert(error.message);else{alert("Użytkownik został zablokowany.");$("privateChat").classList.add("hidden");privatePeer=null;currentConversation=null;stopPrivateTimer();loadBlocked()}}
-async function loadBlocked(){if(!user)return;const {data,error}=await db.from("user_blocks").select("blocked_id").eq("blocker_id",user.id);if(error){$("blockedList").innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}const ids=(data||[]).map(x=>x.blocked_id);if(!ids.length){$("blockedList").innerHTML='<div class="muted">Brak zablokowanych użytkowników.</div>';return}const {data:ps}=await db.from("profiles").select("id,nickname").in("id",ids);$("blockedList").innerHTML=(ps||[]).map(p=>`<div class="listitem"><strong>${esc(p.nickname)}</strong><button class="secondary" onclick="unblockUser('${p.id}')">Odblokuj</button></div>`).join("")}
-async function unblockUser(id){const {error}=await db.from("user_blocks").delete().eq("blocker_id",user.id).eq("blocked_id",id);if(error)alert(error.message);loadBlocked()}
+ function startMessageNotifications(){
+  clearInterval(notificationTimer);
+  lastPrivateCheck=new Date().toISOString();
+  updateSoundButton();
 
-const ADMIN_EMAIL="jakbronka3@gmail.com";
+  notificationTimer=setInterval(()=>{
+    if(user)checkNewPrivateMessages();
+  },5000);
+
+  document.addEventListener("visibilitychange",()=>{
+    if(user&&document.visibilityState==="visible"){
+      checkNewPrivateMessages();
+    }
+  });
+}
+
+let notificationCheckBusy=false;
+
+async function checkNewPrivateMessages(){
+  if(!user||!lastPrivateCheck||notificationCheckBusy)return;
+
+  notificationCheckBusy=true;
+  const since=lastPrivateCheck;
+
+  try{
+    const {data,error}=await db
+      .from("private_messages")
+      .select("id,sender_id,content,attachment_path,created_at,conversation_id")
+      .neq("sender_id",user.id)
+      .gt("created_at",since)
+      .order("created_at",{ascending:true})
+      .limit(50);
+
+    if(error){
+      console.warn("Powiadomienia:",error.message);
+      return;
+    }
+
+    lastPrivateCheck=new Date().toISOString();
+
+    if(!data?.length)return;
+
+    const fresh=data.filter(m=>m.conversation_id!==currentConversation);
+    if(!fresh.length)return;
+
+    const ids=[...new Set(fresh.map(m=>m.sender_id))];
+
+    const {data:profiles}=await db
+      .from("profiles")
+      .select("id,nickname")
+      .in("id",ids);
+
+    const names=new Map(
+      (profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"])
+    );
+
+    fresh.forEach(m=>{
+      showMessageToast(
+        names.get(m.sender_id)||"Użytkownik",
+        m.content||(m.attachment_path?"Wysłano zdjęcie":"Masz nową wiadomość"),
+        m.sender_id
+      );
+    });
+
+  }catch(e){
+    console.warn("Błąd powiadomień:",e);
+  }finally{
+    notificationCheckBusy=false;
+  }
+}
+
 async function loadReports(){
   const box=$("reportList");
   if(!user||(user.email||"").toLowerCase()!==ADMIN_EMAIL){box.innerHTML='<div class="notice">Brak dostępu.</div>';return}
