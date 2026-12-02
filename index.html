@@ -185,9 +185,68 @@ async function sendPrivateMessage(){const content=$("privateInput").value.trim()
 async function uploadPhoto(ev){const file=ev.target.files[0];if(!file||!currentConversation)return;if(file.size>10*1024*1024)return alert("Maksymalny rozmiar zdjęcia to 10 MB.");const ext=file.name.split(".").pop().toLowerCase();const path=`${user.id}/${Date.now()}.${ext}`;const {error}=await db.storage.from("private-chat-files").upload(path,file,{upsert:false,contentType:file.type});if(error)return alert(error.message);const {error:e}=await db.from("private_messages").insert({conversation_id:currentConversation,sender_id:user.id,content:"",attachment_path:path});if(e)alert(e.message);else loadPrivateMessages();ev.target.value=""}
 function stopPrivateTimer(){clearInterval(privateTimer);privateTimer=null}
 async function loadInbox(){if(!user)return;const {data,error}=await db.from("private_conversations").select("*").or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`).order("created_at",{ascending:false});if(error){$("inboxList").innerHTML=`<div class="notice">${esc(error.message)}</div>`;return}const convs=data||[];if(!convs.length){$("inboxList").innerHTML='<div class="muted">Nie masz jeszcze prywatnych rozmów. Otwórz profil użytkownika i wybierz „Napisz prywatnie”.</div>';return}const ids=convs.map(c=>c.user1_id===user.id?c.user2_id:c.user1_id);const {data:ps}=await db.from("profiles").select("id,nickname,avatar_url").in("id",ids);const map=new Map((ps||[]).map(p=>[p.id,p]));$("inboxList").innerHTML=convs.map(c=>{const id=c.user1_id===user.id?c.user2_id:c.user1_id,p=map.get(id)||{nickname:"Użytkownik"};return `<div class="listitem" onclick="openPrivateChat('${id}')">${avatarHtml(p,"avatar")}<div><strong>${esc(p.nickname)}</strong><div class="muted">Otwórz rozmowę</div></div></div>`}).join("");loadUnread()}
-function toggleMessageSound(){soundEnabled=!soundEnabled;localStorage.setItem("bron_message_sound",soundEnabled?"on":"off");updateSoundButton();if(soundEnabled){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){audioContext=audioContext||new AC();audioContext.resume()}}catch(e){}}}
-function updateSoundButton(){const b=$("soundToggle");if(b)b.textContent=soundEnabled?"🔔 Dźwięk: wł.":"🔕 Dźwięk: wył."}
-function playMessageTone(){if(!soundEnabled)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioContext=audioContext||new AC();if(audioContext.state==="suspended")return;const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.12,audioContext.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.22);osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.23)}catch(e){}}
+function toggleMessageSound(){
+  soundEnabled=!soundEnabled;
+  localStorage.setItem("bron_message_sound",soundEnabled?"on":"off");
+  updateSoundButton();
+
+  if(soundEnabled){
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)return;
+      audioContext=audioContext||new AC();
+
+      audioContext.resume().then(()=>{
+        if(audioContext.state==="running") playMessageTone();
+      }).catch(e=>console.warn("Audio:",e));
+    }catch(e){
+      console.warn("Audio:",e);
+    }
+  }
+}
+
+function updateSoundButton(){
+  const b=$("soundToggle");
+  if(b)b.textContent=soundEnabled?"🔔 Dźwięk: wł.":"🔕 Dźwięk: wył.";
+}
+
+function playMessageTone(){
+  if(!soundEnabled)return;
+
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+
+    audioContext=audioContext||new AC();
+
+    const play=()=>{
+      if(!soundEnabled||audioContext.state!=="running")return;
+
+      const osc=audioContext.createOscillator();
+      const gain=audioContext.createGain();
+
+      osc.type="sine";
+      osc.frequency.setValueAtTime(880,audioContext.currentTime);
+
+      gain.gain.setValueAtTime(0.0001,audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.15,audioContext.currentTime+0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001,audioContext.currentTime+0.3);
+
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start();
+      osc.stop(audioContext.currentTime+0.31);
+    };
+
+    if(audioContext.state==="suspended"){
+      audioContext.resume().then(play).catch(e=>console.warn("Audio:",e));
+    }else{
+      play();
+    }
+  }catch(e){
+    console.warn("Audio:",e);
+  }
+}
 function showMessageToast(nickname,content,senderId){const wrap=$("beToastWrap");if(!wrap)return;const el=document.createElement("div");el.className="be-toast";const title=document.createElement("strong");title.textContent="Nowa wiadomość od "+nickname;const body=document.createElement("small");body.textContent=(content||"Wysłano zdjęcie").slice(0,110);const close=document.createElement("button");close.type="button";close.textContent="×";close.setAttribute("aria-label","Zamknij");close.onclick=e=>{e.stopPropagation();el.remove()};el.append(close,title,body);el.onclick=()=>{el.remove();openPrivateChat(senderId)};wrap.append(el);setTimeout(()=>el.remove(),8000);playMessageTone()}
 function startMessageNotifications(){clearInterval(notificationTimer);lastPrivateCheck=new Date().toISOString();updateSoundButton();notificationTimer=setInterval(checkNewPrivateMessages,5000)}
 async function checkNewPrivateMessages(){if(!user||!lastPrivateCheck||document.visibilityState==="hidden")return;const since=lastPrivateCheck;lastPrivateCheck=new Date().toISOString();const {data,error}=await db.from("private_messages").select("id,sender_id,content,attachment_path,created_at,conversation_id").neq("sender_id",user.id).gt("created_at",since).order("created_at",{ascending:true}).limit(10);if(error||!data?.length)return;const fresh=data.filter(m=>m.conversation_id!==currentConversation);if(!fresh.length)return;const ids=[...new Set(fresh.map(m=>m.sender_id))];const {data:profiles}=await db.from("profiles").select("id,nickname").in("id",ids);const names=new Map((profiles||[]).map(p=>[p.id,p.nickname||"Użytkownik"]));fresh.forEach(m=>showMessageToast(names.get(m.sender_id)||"Użytkownik",m.content|| (m.attachment_path?"Wysłano zdjęcie":"Masz nową wiadomość"),m.sender_id))}
