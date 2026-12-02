@@ -172,7 +172,34 @@ function closeRoomChat(){clearInterval(roomTimer);roomTimer=null;$("roomChat").c
 async function loadRooms(){if(!user)return;const {data,error}=await db.from("rooms").select("*").order("name").limit(60);if(error){$("roomList").innerHTML=`<div class="notice">${esc(error.message)}</div>`;return}$("roomList").innerHTML=(data||[]).map(r=>`<div class="listitem" onclick="joinRoom('${r.id}','${esc(r.name||"Pokój")}')"><div class="avatar">#</div><div><strong>${esc(r.name||"Pokój")}</strong><div class="muted">${esc(r.description||"Dołącz do rozmowy")}</div></div></div>`).join("")||'<div class="muted">Brak pokoi w bazie.</div>'}
 async function joinRoom(id,name){currentRoom=id;$("roomTitle").textContent=name;if($("appbarTitle"))$("appbarTitle").textContent=name;$("roomChat").classList.remove("hidden");await db.from("room_members").upsert({room_id:id,user_id:user.id},{onConflict:"room_id,user_id"});await loadRoomMessages();clearInterval(roomTimer);roomTimer=setInterval(loadRoomMessages,4000)}
 async function loadRoomMessages(){if(!currentRoom)return;const {data,error}=await db.from("messages").select("*").eq("room_id",currentRoom).order("created_at").limit(100);if(error)return;const ids=[...new Set((data||[]).map(m=>m.user_id))];const {data:ps}=ids.length?await db.from("profiles").select("id,nickname").in("id",ids):{data:[]};const names=new Map((ps||[]).map(p=>[p.id,p.nickname]));$("roomMessages").innerHTML=(data||[]).map(m=>`<div class="bubble ${m.user_id===user.id?"mine":""}"><b>${esc(names.get(m.user_id)||"Użytkownik")}</b><br>${esc(m.content)}<small>${new Date(m.created_at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</small></div>`).join("");$("roomMessages").scrollTop=$("roomMessages").scrollHeight}
-async function sendRoomMessage(){const content=$("roomInput").value.trim();if(!content||!currentRoom)return;const {error}=await db.from("messages").insert({room_id:currentRoom,user_id:user.id,content});if(error)alert(error.message);else{$("roomInput").value="";loadRoomMessages()}}
+async function sendRoomMessage(){
+  const content=$("roomInput").value.trim();
+  if(!content||!currentRoom)return;
+
+  const {data,error:authError}=await db.auth.getUser();
+  if(authError||!data.user){
+    alert("Sesja wygasła. Zaloguj się ponownie.");
+    return;
+  }
+
+  const authUser=data.user;
+
+  alert("ID sesji: "+authUser.id+
+        "\nID aplikacji: "+user.id+
+        "\nID pokoju: "+currentRoom);
+
+  const {error}=await db.from("messages").insert({
+    room_id:currentRoom,
+    user_id:authUser.id,
+    content:content
+  });
+
+  if(error)alert(error.message);
+  else{
+    $("roomInput").value="";
+    await loadRoomMessages();
+  }
+}
 async function findRandom(){if(randomBusy||currentMatch)return;randomBusy=true;msg("randomStatus","Szukam rozmówcy…");const {data,error}=await db.rpc("find_random_match");randomBusy=false;if(error)return msg("randomStatus",error.message);if(data?.status==="matched"||data?.match_id){currentMatch=data.match_id;msg("randomStatus","Połączono. Możesz rozpocząć rozmowę.");$("randomChatArea").classList.remove("hidden");await loadRandomMessages();clearInterval(randomTimer);randomTimer=setInterval(loadRandomMessages,3000)}else{msg("randomStatus","Czekam na drugą osobę. Pozostaw tę kartę otwartą.");setTimeout(()=>{if(!currentMatch&&!$("random").classList.contains("hidden"))findRandom()},3500)}}
 async function loadRandomMessages(){if(!currentMatch)return;const {data,error}=await db.from("random_messages").select("*").eq("match_id",currentMatch).order("created_at").limit(100);if(error)return;renderMessages("randomMessages",data)}
 async function sendRandomMessage(){const content=$("randomInput").value.trim();if(!content||!currentMatch)return;const {error}=await db.from("random_messages").insert({match_id:currentMatch,user_id:user.id,content});if(error)alert(error.message);else{$("randomInput").value="";loadRandomMessages()}}
